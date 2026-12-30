@@ -1,0 +1,31 @@
+{
+  "title": "Near-Quadratic FO+MOD Model Checking, Counting, and Constant-Delay Enumeration on Monadically NIP Graphs",
+  "version": "1.0.0",
+  "publication_date": "2026-12-30",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "access_right": "open",
+  "license": "cc-by-4.0",
+  "creators": [
+    {
+      "name": "Peng, Qian",
+      "orcid": "0009-0009-2486-2485",
+      "affiliations": []
+    },
+    {
+      "name": "Wu, Peiwei",
+      "orcid": "0009-0008-3096-1669",
+      "affiliations": []
+    }
+  ],
+  "description": "On every monadically NIP graph class, a deterministic algorithm decides fixed FO+MOD sentences, counts ordered answers to fixed FO+MOD queries exactly, and prepares duplicate-free enumeration in O((n+2)^2 polylog(n+2)) time on an adjacency matrix. The worst-case delay is constant, including the first answer and exhaustion. Modular quantifiers may retain arbitrarily many free variables and nest with ordinary quantifiers in any order. The algorithm requires no class parameters or decomposition. We prove a polynomial bound on the number of types of fixed rank and arity over a finite parameter set. Its degree is independent of both the number of unary predicates and the common period of the moduli. In particular, monadic NIP is preserved by one-vertex FO+MOD interpretations. To update a neighborhood after a batch of complete joins, we charge each nearby witness to the first coordinate that blocks it. This permits subtraction of residues even when neighborhoods overlap. A separate distance test detects nonempty remainders of residue zero. On hereditary classes, computable excluded-pattern bounds suffice for computable parameter factors and are necessary for each task unless parameterized Clique is fixed-parameter tractable.",
+  "keywords": [
+    "FO+MOD",
+    "monadic NIP",
+    "monadic dependence",
+    "model checking",
+    "modular quantifiers",
+    "exact counting",
+    "constant-delay enumeration"
+  ]
+}
