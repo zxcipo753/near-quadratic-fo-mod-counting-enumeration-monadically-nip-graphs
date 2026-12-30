@@ -34,84 +34,92 @@
 \title{\LARGE\bfseries Near-Quadratic FO+MOD Model Checking, Counting,\\
 and Constant-Delay Enumeration on\\
 Monadically NIP Graphs}
-\author{Qian Peng\thanks{Corresponding author. Email: \href{mailto:qianpeng@student.unimelb.edu.au}{qianpeng@student.unimelb.edu.au}} \and Peiwei Wu}
+\author{Qian Peng\thanks{Corresponding author. \href{mailto:qianpeng@student.unimelb.edu.au}{qianpeng@student.unimelb.edu.au}.} \and Peiwei Wu}
 \date{December 30, 2026}
 
 \begin{document}
 \maketitle
 \begin{abstract}
-On every monadically NIP graph class, a deterministic algorithm decides fixed
-FO+MOD sentences, counts ordered answers to fixed FO+MOD queries exactly, and prepares
-duplicate-free enumeration in $O((n+2)^2\polylog(n+2))$ time on an adjacency matrix.
-The worst-case delay is constant, including the first answer and exhaustion.
-Modular quantifiers may retain arbitrarily many free variables and nest with ordinary
-quantifiers in any order. The algorithm requires no class parameters or decomposition.
-We prove a polynomial bound on the number of types of fixed rank and arity over a finite
-parameter set. Its degree is independent of both the number of unary predicates and
-the common period of the moduli. In particular, monadic NIP is preserved by one-vertex
-FO+MOD interpretations. To update a neighborhood after a batch of complete joins,
-we charge each nearby witness to the first coordinate that blocks it. This permits
-subtraction of residues even when neighborhoods overlap. A separate distance test
-detects nonempty remainders of residue zero. On hereditary classes, computable
-excluded-pattern bounds suffice for computable parameter factors and are necessary
-for each task unless parameterized Clique is fixed-parameter tractable.
+On every monadically NIP graph class, we decide fixed FO+MOD sentences,
+count ordered answers to fixed queries exactly and prepare duplicate-free
+enumeration in deterministic $O((n+2)^2\polylog(n+2))$ time from the adjacency
+matrix. With unit-cost bitwise operations and shifts on logarithmic words,
+the time is quadratic. Worst-case delay is constant, including the first
+answer and exhaustion. The algorithm needs no decomposition or class
+parameters. Modular quantifiers may nest with ordinary quantifiers and
+retain arbitrarily many free variables.
+
+The difficulty in extending the ordinary first-order algorithm is to count
+witnesses when several neighborhoods grow and overlap. We charge each blocked
+witness to its first close coordinate. This lets us subtract residues without
+double counting. A separate distance test detects nonempty remainders of
+residue zero. We bound the number of modular types over a finite parameter
+set by a polynomial whose degree is independent of the unary palette and
+the common period. In particular, one-vertex FO+MOD interpretations preserve
+monadic NIP. On hereditary classes, computable excluded orders suffice for
+computable parameter factors. For each task separately, they are necessary
+unless that task already admits computable fixed-parameter bounds
+on all graphs.
 \end{abstract}
 
 \section{Introduction}\label{sec:intro}
-Consider a query asking for pairs of vertices with an even number of common neighbors.
+Which pairs of vertices have an even number of common neighbors?
 On the half-graph with edges $a_i b_j$ for $1\le i\le j\le m$, we have
-\[
-              |N(a_i)\cap N(a_k)|=m+1-\max(i,k).
-\]
-As $k$ runs from $i$ to $m$, the answer changes at every step. Half-graphs are
-monadically NIP, yet they exhibit the order patterns excluded by monadic stability.
-Even on sparse graphs there is a difficulty with a direct localization of the query.
-A pair at distance greater than two passes the test, since zero is even. Restricting
-the answer relation to pairs that can share a witness loses all these pairs.
+$|N(a_i)\cap N(a_k)|=m+1-\max(i,k)$. As $k$ runs from $i$ to $m$, the
+answer changes at every step. Half-graphs are monadically NIP, yet they
+exhibit the order patterns excluded by monadic stability. Even on a path,
+listing only pairs close enough to share a witness loses every pair at
+distance greater than two, since zero is even.
 
-A related difficulty arises when a neighborhood grows. Suppose a set of candidates
-becomes visible from a tuple all at once. Some of the candidates may already have been
-seen from several coordinates. In the path $0,1,\ldots,5$, the radius-two balls about
-$0$ and $1$ have sizes three and four. Subtracting both sizes from six predicts an odd
-remainder. In fact the first ball accounts for $0,1,2$, the second adds only $3$,
-and the remaining set $\{4,5\}$ is nonempty and even. We return to this path in
-Section~\ref{sub:lift}. The example shows why an update must
-handle both overlapping neighborhoods and nonempty sets of residue zero.
+The same parity test illustrates what goes wrong when we update several
+neighborhoods at once. On the path $0,\ldots,5$, the radius-two balls about
+$0$ and $1$ have sizes three and four. Subtracting both sizes from six gives
+the wrong parity for the complement. Charging each vertex to its first
+ball gives three vertices to $0$, just one to $1$, and leaves $\{4,5\}$.
+Its residue is the same as that of the empty set. A modular test
+and an existential test need different information about precisely
+the same remainder.
 
-\subsection{Queries and guarantees}
-Graphs are finite, simple and given by their adjacency matrices, with an optional fixed
-finite palette of unary predicates. The variables of $\logic$ range over vertices. In
-addition to ordinary first-order logic we allow
+Write $n=|V(G)|$ and $N=n+2$. Graphs are finite and simple, given by an
+adjacency matrix with an optional fixed finite palette of unary marks.
+An answer is an ordered assignment to the displayed free variables.
+Coordinates may coincide, and a true sentence has one answer, the empty tuple.
+
+\begin{mainthm}[Data complexity]\label{th:A}
+One deterministic algorithm, on every monadically NIP graph class $\C$ and for every
+fixed $\logic$ query $\ph$, decides sentences, computes $|\ph(G)|$ exactly and
+prepares duplicate-free enumeration of $\ph(G)$ in time
+$O_{\C,\ph}(N^2\polylog N)$. The logarithmic exponent is absolute.
+With unit-cost bitwise operations and shifts on words the time improves to
+$O_{\C,\ph}(N^2)$. The worst-case delay is $O_{\C,\ph}(1)$,
+including the first answer, the empty case and exhaustion. The algorithm takes only
+the graph and query, and terminates correctly on all inputs. The class need not be
+hereditary.
+\end{mainthm}
+
+\subsection{Queries and uniformity}
+In addition to ordinary first-order quantification over vertices, $\logic$ allows
 \[
  G\models Q_{m,r}z\,\psi(z,\bx)
  \quad\Longleftrightarrow\quad
  |\{z\in V(G):G\models\psi(z,\bx)\}|\equiv r\pmod m
 \]
-for every $m\ge1$ and integer $r$. We allow arbitrary Boolean operations, nesting and
-parameter tuples $\bx$. Each binder contributes one to quantifier rank. All integers
-are part of the formula encoding. Bound names can be chosen fresh. There is no
-prenex requirement. The answers $\ph(G)$ to a query with $p$ displayed free names are
-ordered tuples in $V(G)^p$, allowing equal entries and unused names. A true sentence
-has the unique empty tuple as its answer. Exact counting, denoted $\#(\logic)$, asks
-for $|\ph(G)|$ as an integer.
+for $m\ge1$ and integer $r$. The integers are encoded in binary. We allow arbitrary
+Boolean operations and nesting, with no guard on $\bx$ and no prenex requirement.
+Each binder contributes one to quantifier rank. Bound names can be chosen fresh.
+The query encoding includes the list of $p$ displayed free names, even unused ones.
+We write $\#(\logic)$ for exact counting of the tuples in $\ph(G)\subseteq V(G)^p$.
 
-Write $n=|V(G)|$ and $N=n+2$. We use a word RAM with logarithmic address size and
-unit cost per vertex read or written. Input indices break ties in the algorithm.
-There is no order predicate. The data bounds fix the query and the palette. Below,
-$[m]=\{1,\ldots,m\}$.
-
-\begin{mainthm}\label{th:A}
-One deterministic algorithm, on every monadically NIP graph class $\C$ and for every
-fixed $\logic$ query $\ph$, decides sentences, computes $|\ph(G)|$ exactly and
-prepares duplicate-free enumeration of $\ph(G)$ in time
-\[
-                     O_{\C,\ph}(N^2\polylog N).
-\]
-The logarithmic exponent is absolute. The worst-case delay is $O_{\C,\ph}(1)$,
-including the first answer, the empty case and exhaustion. The algorithm takes only
-the graph and query, and terminates correctly on all inputs. The class need not be
-hereditary.
-\end{mainthm}
+We use a word RAM. For query length $k$ the word size is
+$\Theta(\log(N+k))$ bits, with a fixed constant sufficient to address the
+polynomial space specified in Section~\ref{sub:trials}. Access to a word,
+addition, subtraction, comparison and reading or writing one vertex cost
+one operation. Each input probe returns a single matrix entry.
+The quadratic bound also uses wordwise Boolean operations and shifts
+on data packed by the algorithm itself. Larger integers
+occupy several words and we charge for all operations on them. Input indices
+break ties but give no order predicate. The data bounds fix the query and
+palette. Below, $[m]=\{1,\ldots,m\}$.
 
 A class is hereditary if it is closed under induced subgraphs. An \emph{effective
 exclusion bound} is a computable bound, as a function of the radius, on the order of
@@ -119,9 +127,9 @@ the forbidden flipped crossings and comparability grids specified in
 Section~\ref{sub:patterns}. We distinguish a bound for each fixed query from a
 computable dependence on the query length.
 
-\begin{mainthm}\label{th:B}
-An effective exclusion bound makes the parameter factors in Theorem~\ref{th:A}
-computable. On a hereditary class the following conditions are equivalent for each of
+\begin{mainthm}[Effective bounds]\label{th:B}
+Under an effective exclusion bound the parameter factors in both
+time bounds and in the delay of Theorem~\ref{th:A} are computable. On a hereditary class the following conditions are equivalent for each of
 sentence decision, exact counting and enumeration separately.
 \begin{enumerate}
 \item The task admits an algorithm taking $f(|\varphi|)N^c$ time, for computable $f$
@@ -170,89 +178,151 @@ For $k$-tuples over a set $A$ of named vertices we prove a bound
 $C_{\C,k,q,c,L}(1+|A|)^{e(\C,k,q)}$ on the number of rank-$q$ types with moduli
 dividing $L$ and $c$ additional unary predicates. The marks can describe a long
 sequence of intermediate graphs. Keeping their number out of the exponent lets us
-choose the length of the sequence \emph{after} estimating the work per stage. The
+choose the length of the sequence \emph{after} estimating the work per stage.
+Independence of the period is a separate uniformity property. The running
+time for a fixed query may still depend on $L$. The
 same bound implies closure of monadic NIP under one-vertex $\logic$ interpretations.
 
-\subsection{Comparison with earlier work}\label{sub:comparison}
-Dreier, M\"ahlmann and Toru\'nczyk~\cite{DMT} established the structural foundation
-at STOC 2024. We use their induced-obstruction theorem and their efficient
-one-vertex interpretations for hereditary monadically independent classes. We
-state the inputs precisely in Section~\ref{sub:patterns}. Relative to these
-published facts and standard classical tools, Sections~\ref{sec:traces}--\ref{sec:effective}
-are self-contained. No result from an unrefereed 2025--2026 preprint is used as a
-premise. In particular the proof of Theorem~\ref{th:A} starts from the binary
-formula condition above. Theorem~\ref{th:B} uses the two published inputs
-only in Section~\ref{sec:effective}.
+\subsection{From ordinary queries to modular queries}\label{sub:comparison}
+The closest comparison is our ordinary FO algorithm~\cite{PWfo}.
+Its Theorem~A already gives near-quadratic matrix time for all three tasks
+on the same classes, with constant delay. Its construction resolves pairs
+in batches of complete joins. A local record describes the extensions of
+a tuple around each coordinate. For an existential test, merging two lists
+that share a witness is harmless. For parity, even the multiplicities
+of the record keys in the two lists need not determine the size of
+their union modulo two. If all witnesses have one key, the pairs of
+lists $\{a,b\},\{a,b\}$ and $\{a,b\},\{b,c\}$ give identical
+histograms but unions of opposite parity.
 
-For ordinary FO, Dreier, M\"ahlmann and Toru\'nczyk~\cite[Theorems~1.1 and~5.4,
-Sections~9--14]{MC} give $O_{\C,\ph,\varepsilon}(n^{3+\varepsilon})$ sentence
-decision, polynomially many types with degree independent of the unary palette,
-and a method of lifting local type trees through definable stages. Their separation
-argument motivates Section~\ref{sec:types}. The Hamming-edge method for nearly
-linear neighborhood complexity comes from Dreier, M\"ahlmann, McCarty, Pilipczuk
-and Toru\'nczyk~\cite{Ham}. Duron, M\"ahlmann and Toru\'nczyk~\cite{Udtfs}
-give an alternative proof by uniform definability of types over finite sets. Higher partitions
-and successive shrinking appear in the almost bounded merge-width theorem of
-Dreier, M\"ahlmann, Pilipczuk and Toru\'nczyk~\cite{MW}. Bonnet et al.~\cite[Lemmas~8 and~12]{Separation} use a refinement
-whose flip controls distances with factor six. Drabik et
-al.~\cite[Lemma~5.2, Corollary~5.4 and Lemma~A.3]{Variants} use transversals
-and bound the number of refined parts met by a ball. We give the five-step
-rule of~\cite{PWfo}, including its fixed-rank definition and quadratic matrix
-cost, and prove the bound for the union of resolved pairs.
+We retain the construction of the joins and the distance calculations
+of~\cite{PWfo}. What changes is the information passed across a join.
+We group witnesses by their old singleton record and the tag they will
+carry at the next stage. For each anchor, either a short route using
+a join brings the entire class into range, or the anchor sees just
+its old slice of the class. In the first case we use the disjoint charges from the path example
+and add the far remainder once. In the second we copy the slice from
+that anchor alone. This distinction lets us recover every new histogram
+without enumerating its witnesses. The ordinary algorithm for correcting
+products of tuple counts and its traversal of nonempty options then apply
+to the richer records. They use exact integer counts of tuples and the
+support of extension lists, respectively.
 
-For graphs given with a bounded-width contraction sequence, Gajarsk\'y, Pilipczuk,
-Przybyszewski and Toru\'nczyk~\cite[Theorem~1.2]{Types} obtain constant-delay
-FO enumeration after linear preprocessing. Bonnet, Giocanti, Ossona de Mendez and
-Thomass\'e~\cite[Section~4, Theorem~26]{Bon} give a linear-time modular decision
-algorithm stated for a prenex sentence and a $d$-sequence, and discuss prenex
-conversion. Our input has no contraction sequence. For nowhere dense graphs,
-Schweikardt, Segoufin and Vigny~\cite{SSV} give constant-delay FO enumeration after
-almost-linear preprocessing, including lexicographic access. We prescribe no order.
+There are two further issues. To keep the width estimates useful, the
+degree of the type bound must stay fixed as more marks describe a longer
+sequence of joins. We prove this for modular types, uniformly also in
+the period. To transfer enumeration in the hereditary converse, detecting
+a first answer, as in~\cite[Theorem~B and Section~10]{PWfo}, would only
+transfer a decision procedure. We recover the original names of all
+vertices and check the whole output stream. The two proofs share the
+search for a finite failure and the example with no computable bound.
 
-Ne\v{s}et\v{r}il, Ossona de Mendez and Siebertz~\cite{NOS} obtain linear-time
-modular decision and sizes of definable sets on bounded expansion classes.
-Dreier, Gajarsk\'y and Pilipczuk~\cite[Theorem~1]{Reversal} recover a colored
-bounded expansion representation in $O(n^4)$ time under monadic stability and
-inherently linear neighborhood complexity. Peng and Wu~\cite{PWdense} construct
-explicit sparse representations on monadically stable relational classes in
-dense input time up to a subpolynomial factor. Half-graphs illustrate why a
-stable source cannot cover the present setting by a fixed FO decoding.
+Sections~\ref{sec:traces} and~\ref{sec:chain} give the ordinary FO construction.
+Sections~\ref{sec:types} and~\ref{sec:records} prove the modular type bound
+and the histogram update. Sections~\ref{sec:cost}--\ref{sec:budget} account
+for storage, counting, delay and the choice of the number of stages.
+A packed implementation of the refinement removes the logarithmic factors
+from the matrix bound. Section~\ref{sec:effective} proves the hereditary criterion.
 
-On effectively nowhere dense classes, Grohe and Schweikardt~\cite[Corollary~5.6]{GS}
-obtain almost-linear counting with an oracle for the numerical predicates of
-$\mathrm{FOC}_1$. A numerical test there has at most one free object variable.
-The common-neighbor example uses two. Van Bergerem, Grohe, Lenz and
+\subsection{Earlier results and input representations}
+On bounded-degree databases, Berkholz, Keppeler and
+Schweikardt~\cite[Theorems~4.1, 8.1 and~9.4]{BKS} already support
+Boolean queries, exact answer counts and constant-delay enumeration for
+$\logic$, even under updates. For fixed query and degree bound, preprocessing
+is linear in the database size and updates preserving the bound take constant
+time. Ne\v{s}et\v{r}il, Ossona de Mendez and Siebertz~\cite[Corollaries~3
+and~4 of the full text]{NOS} give linear-time decision and exact cardinalities, and
+constant-delay enumeration after linear preprocessing, on bounded expansion
+classes. They also show that on such graph classes every modular transduction
+is subsumed by an existential FO transduction. These linear bounds use
+the sparse input size. Our aim is to reach all monadically NIP graphs,
+including dense unstable families, directly from the matrix.
+
+For graphs specified by a contraction sequence of bounded width,
+Gajarsk\'y, Pilipczuk, Przybyszewski and Toru\'nczyk~\cite[Theorem~1.2]{Types}
+give linear preprocessing and constant-delay enumeration for ordinary FO.
+For binary structures supplied with a $d$-sequence, Bonnet, Giocanti,
+Ossona de Mendez and Thomass\'e~\cite[Section~4, Theorem~26 of the full text]{Bon} give
+linear-time $\logic$ sentence decision for fixed parameters. Their statement
+uses a fixed modulus and prenex syntax, and they discuss conversion to that
+form. Several moduli dividing $L$ can be expressed using disjunctions of
+residues modulo $L$. The supplied sequence and the distinction between
+decision and enumerating answers matter here.
+
+On nowhere dense graphs, Schweikardt, Segoufin and Vigny~\cite{SSV}
+give lexicographic FO enumeration with constant delay after almost-linear
+preprocessing. We prescribe no order. On effectively nowhere dense classes,
+Grohe and Schweikardt~\cite[Corollary~5.6]{GS} obtain almost-linear
+$\mathrm{FOC}_1$ counting with an oracle for numerical predicates.
+A numerical test there has at most one free object variable. The displayed
+common-neighbor test retains two. Van Bergerem and
+Schweikardt~\cite[Theorems~1 and~2]{vBS} obtain grouped FO counts and
+query answering and enumeration for clique-guarded counting on effectively
+nowhere dense structures. Our two parameters need not be adjacent.
+
+Locality for modular quantifiers has a long history. Kuske and
+Schweikardt~\cite{KS} construct Gaifman normal forms for ultimately periodic
+counting quantifiers. Van Bergerem, Grohe, Lenz and
 Schweikardt~\cite[Sections~6--7, Corollary~17]{BGLS} give a rank-preserving
-Gaifman normal form covering modular counting. Their algorithmic illustration
-concerns ordinary FO. Van Bergerem and Schweikardt~\cite{vBS} give grouped FO
-counts and enumeration for clique-guarded counting on effectively nowhere dense
-structures. Here the variables retained across a modular binder need satisfy no
-guard.
+form covering modular counting. Their algorithmic illustration concerns
+ordinary FO. Our use of locality has a different requirement. A record must
+be updated when distances change, while the named parameter set can be
+arbitrarily large.
 
-The closest algorithmic precursors are our two companion papers.
-Sections~\ref{sec:traces}--\ref{sec:chain} and parts of
-Sections~\ref{sec:records}--\ref{sec:budget} reproduce or adapt our proofs
-for ordinary FO~\cite{PWfo}, including the distance calculations, the count
-by connected components and the iterator. The distinction between Boolean tests
-and modular arithmetic also underlies the decision algorithms of Peng and
-Wu~\cite[Section~2]{PWmod} for nowhere dense graphs and monadically stable
-structures of arbitrary fixed arity. The present result concerns unrestricted
-modular queries on all monadically NIP \emph{graphs}. The new ingredients are
-the type bound uniform in both palette and period, its interpretation consequence,
-and the transfer of entire residue distributions by first-blocker subtraction.
-These allow exact answer counts and worst-case delay to coexist with nested
-modular tests. The hereditary equivalence transfers each whole task, including
-the identities of enumerated vertices.
+Mock~\cite{Mock} announced with Rossmanith a fixed-parameter approach to
+$\logic$ model checking on monadically stable graphs, described in the
+conference abstract as work in progress. Our companion~\cite[Theorems~1
+and~2 and Proposition~4.1]{PWmod}
+gives advice-free modular sentence decision in almost-linear time on
+nowhere dense graphs and in $N^{a+o(1)}$ time on monadically stable
+structures of fixed maximum arity $a\ge2$. On nowhere dense graphs given
+by adjacency lists, it also counts answers exactly in $N^{1+o(1)}$ time.
+After this preprocessing, fixing any subset of the coordinates and
+restricting one more to an interval costs $N^{o(1)}$ per count. Listing
+all $Q$ answers takes $(N+Q)N^{o(1)}$ time in total. Indeed, a depth-first
+traversal bisecting intervals and pruning zero counts needs only
+$O(1+p\log N)$ requests between answers, giving subpolynomial delay.
+Theorem~\ref{th:A} gives constant delay on a larger class, at the cost
+of matrix preprocessing. The sparse algorithm already separates Boolean
+support from arithmetic.
 
-Sections~\ref{sec:traces} and~\ref{sec:chain} construct a short sequence of graphs.
-Sections~\ref{sec:types} and~\ref{sec:records} establish the modular type bound
-and the update rule. Section~\ref{sec:cost} controls their cost.
-Sections~\ref{sec:counts}--\ref{sec:budget} turn these data into counts, an
-iterator and an algorithm without class advice. Section~\ref{sec:effective}
-proves the hereditary criterion.
+For monadically stable graphs with inherently linear
+neighborhood complexity, Dreier, Gajarsk\'y and Pilipczuk~\cite[Theorem~1]{Reversal}
+recover a colored bounded expansion representation in $O(n^4)$ time.
+Our stable sparsification result~\cite{PWdense} constructs explicit sparse
+representations for monadically stable relational classes in dense input
+time up to a subpolynomial factor. No fixed FO decoding from a monadically
+stable source could produce the unbounded order patterns of the half-graphs.
+
+For ordinary FO on monadically dependent graphs, Dreier, M\"ahlmann and
+Toru\'nczyk~\cite[Theorems~1.1 and~5.4, Sections~9--14]{MC} give
+$O_{\C,\ph,\varepsilon}(n^{3+\varepsilon})$ sentence decision, a palette-independent
+degree bound for types and a method of lifting local type trees through
+definable stages. Their separation argument motivates Section~\ref{sec:types}.
+The Hamming-edge method for nearly linear neighborhood complexity comes
+from Dreier, M\"ahlmann, McCarty, Pilipczuk and Toru\'nczyk~\cite{Ham}.
+Duron, M\"ahlmann and Toru\'nczyk~\cite{Udtfs} give an alternative argument
+by uniform definability of types over finite sets. Higher partitions and
+successive shrinking appear in the almost bounded merge-width theorem of
+Dreier, M\"ahlmann, Pilipczuk and Toru\'nczyk~\cite{MW}.
+Bonnet et al.~\cite[Lemmas~8 and~12]{Separation} use a refinement whose
+flip controls distances with factor six. Drabik et al.~\cite[Lemma~5.2,
+Corollary~5.4 and Lemma~A.3]{Variants} use transversals and bound the
+number of refined parts met by a ball. We give the five-step rule
+of~\cite{PWfo}, including its fixed-rank definition and matrix cost,
+and prove the bound for the union of resolved pairs.
+
+The proof of Theorem~\ref{th:A} starts from the binary shattering condition
+and proves all the structural and algorithmic estimates it needs.
+For Theorem~\ref{th:B} we use the published induced-obstruction and
+efficient interpretation theorems of Dreier, M\"ahlmann and
+Toru\'nczyk~\cite{DMT}, specified in Section~\ref{sub:patterns}.
+The recent preprints above provide comparisons and methods. None of their
+results is needed as a black box.
 
 \section{Traces of binary formulas}\label{sec:traces}
-The construction uses ordinary FO throughout this section and the next.
+This section and the next reproduce the ordinary FO construction
+of~\cite[Sections~2--3]{PWfo}.
 The Hamming-edge argument of~\cite{Ham}, in the form used in~\cite{PWfo},
 controls traces even if the ambient graph is much larger than the parameter set.
 We include the details for several tests at once. Multiplying a separate bound
@@ -290,8 +360,9 @@ Under this exclusion, every $u$-vertex subgraph of $F$ has $O_\eta(u^{1+\eta})$ 
 every $\eta>0$. The constants can be computed from bounds on the excluded orders.
 \end{lemma}
 \begin{proof}
-Let $\rho$ be the ratio of edges to vertices. Keep a bipartite cut with at least half the
-edges and prune vertices of degree below $D=\lfloor \rho/2\rfloor$. For $D\ge 2t$, $t\ge3$, a
+The reduction trades a factor in the number of vertices for a factor
+of two in path length. Let $\rho$ be the ratio of edges to vertices.
+A bipartite cut retains at least half the edges. We prune vertices of degree below $D=\lfloor \rho/2\rfloor$. For $D\ge 2t$, $t\ge3$, a
 nonempty subgraph remains, since the deletions would otherwise remove fewer edges than we
 started with. Denote the smaller side by $X$ and the larger by $Y$. Each $y\in Y$ chooses $D$
 neighbors in $X$. A pair is rich if at least $t^2$ vertices chose both endpoints. A rich
@@ -305,7 +376,7 @@ neighbors survive and form a nonrich pair is at least
  \frac{\binom D2}{\binom t2}D^{-2}(1-1/D)^{D-2}
  \ \ge\ c:=\frac{1}{16\binom t2}.
 \]
-Keep one witness per distinct surviving pair of this kind. The resulting edge set $J$ on $U$
+For each distinct surviving pair of this kind we retain one witness. The resulting edge set $J$ on $U$
 satisfies $\mathbb E|J|\ge c|Y|/t^2$, since each nonrich pair has fewer than $t^2$ witnesses.
 With $\gamma=c/(2t^2)$ this gives
 \[
@@ -315,7 +386,7 @@ The contribution from $|U|>2|X|/(\gamma D)$ is at most $\gamma |Y|/2$ by Markov'
 and $|J|\le |Y|$. Some nonempty graph of order at most $2u/(\gamma D)$ therefore has ratio at
 least $\gamma D$, with all its edges represented by private two-edge paths.
 
-Choose an integer $p_0>1/\eta$ and then $t$ above the exclusion bound for length $2^{p_0}$.
+We fix an integer $p_0>1/\eta$ and then $t$ above the exclusion bound for length $2^{p_0}$.
 Starting with $\rho\ge u^\eta$, for all sufficiently large $u$ the ratios in the first $p_0$
 steps stay above a fixed positive multiple of $u^\eta$. If all steps used the reduction, the
 last order would be $O(u^{1-p_0\eta})<1$. Hence a rich clique occurred. Substituting the
@@ -325,8 +396,10 @@ only finitely many explicit inequalities in $u$.
 
 \subsection{Turning rows into lists}
 \begin{proof}[Proof of Proposition~\ref{lem:trace}]
-First take a single formula $D$. Use one presenter per distinct row on $A$. All belong
-initially to one group. At a typical step $M'$ presenters remain, grouped by equality of the
+For a single formula $D$, we begin with one presenter per distinct row
+on $A$, all in one group. The purpose of a list is to remember just
+enough distinguishing columns that in each group the remaining VC
+dimension drops. At a typical step $M'$ presenters remain, grouped by equality of the
 lists already constructed. In each group the rows are distinct on a common current domain of
 $m'$ columns. Let $e$ be the largest within-group VC dimension, that is, the largest size of a
 shattered set of columns. Initially $e\le d$ for a fixed $d$ by the formula condition applied
@@ -379,7 +452,8 @@ slacks absorbs the logarithmic loss. The case $m=0$ is immediate.
 
 For the joint assertion use columns $(i,y)$, one copy for each test. Their VC dimension is
 bounded since a shattered set restricts to a shattered set for each tag $i$. One unary mark
-per test encodes each domain or sample. Keep the tag of every appended position. There are
+per test encodes each domain or sample. Recording the tag of every appended
+position leaves only
 boundedly many tag sequences, and for any one sequence the private-witness argument applies on
 the underlying parameters, including repeated entries. Summing over sequences proves the joint
 bound. The random samples here establish existence only.
@@ -438,17 +512,22 @@ of size at most $|A|/b$ such that in some $P(S)$-flip each closed radius-$H$ bal
 most $b^{O(H)}N^{o(1)}$ classes of $P(A)$.
 \end{lemma}
 \begin{proof}
-Try $g=1,2,4,\ldots$ through the first power at least $n$. Reject a trial as soon as
-$|S|>|A|/b$. When $|A|<8bg$ use $S=\varnothing$ if $|P(A)|\le8bg^2$, rejecting otherwise. In
-the remaining case put
+The number of new columns depends on the refinement they themselves
+induce. To control this feedback we guess the factor in~\eqref{eq:gamma},
+trying $g=1,2,4,\ldots$ through the first power at least $n$.
+A guess fails as soon as $|S|>|A|/b$. When $|A|<8bg$ the empty set
+suffices if $|P(A)|\le8bg^2$, and we reject the guess otherwise.
+In the remaining case the sampling interval and the threshold for
+mixed rows are, respectively,
 \[
                    B=32bg^2,\qquad \Lambda=8bg .
 \]
-Start with $S=\varnothing$ and maintain the refinement $\PP=P_H(A\cup S)$. Feed the sampler
-the adjacency column of each class minimum when it first becomes a minimum. These vertices
-only accumulate under refinement. Add all sampled columns to $S$, and also keep in $S$ one
-representative of every adjacency trace on the sampled columns, starting with the single empty
-trace. At a split keep the old representative on its side and add one from the other side.
+Initially $S=\varnothing$. As the partition $\PP=P_H(A\cup S)$ refines,
+the set of class minima can only grow. Each vertex supplies its adjacency
+column to the sampler the first time it becomes a minimum. Besides the
+sampled columns themselves, $S$ contains a representative of every adjacency
+trace on the sample, starting with the empty trace. When a trace splits,
+the old representative covers one side and we add a vertex from the other.
 
 After processing all pending refinements and representatives, if a row is mixed on more than
 $\Lambda$ classes of $\PP$, add its vertex to $S$ and continue. Here mixed means that both bits
@@ -530,14 +609,17 @@ separate logarithmic losses.
 
 \subsection{A default valid in every coarser flip}\label{sub:defaults}
 \begin{lemma}\label{lem:default}
-Choose one representative of each cell of a partition $P$. Refine the cells by adjacency to
-all representatives. There is a symmetric default bit on pairs of refined cells such that each
+Let $P$ be a partition with one chosen representative per cell.
+In the refinement by adjacency to all representatives there is a symmetric default bit on pairs of refined cells such that each
 discrepant pair of distinct vertices has distance at most five in every $P$-flip. The rule
 takes quadratic time and has a fixed FO definition from $P$-equivalence and the mark of
 representatives.
 \end{lemma}
 \begin{proof}
-Consider the matrix on cells $X,Y$, using two roles even if $X=Y$. Split the rows by their bit
+It suffices to connect every discrepant pair by short walks in both
+bits, since either bit can become the edge relation on a pair of cells.
+In the matrix on cells $X,Y$ we distinguish the two roles even if $X=Y$.
+We split the rows by their bit
 $a$ toward the representative of $Y$, and the columns by their bit $b$ toward the
 representative of $X$. In a nonempty submatrix any two rows are connected by a walk of two
 $a$-entries through the representative of $Y$. The analogous statement holds for columns and
@@ -680,9 +762,11 @@ triples overlap at gaps, so the resulting test is constant on the marked
 cells. In contrast, taking all positions at a single interior middle index
 gives the nonconstant triple.
 
-Use one position as a row representative. Existentially fill the other
-positions from their marks, requiring the test to take both truth values
-somewhere on the marked cells. This forces a common index. When the
+We can now represent a row by a single position of the active block.
+The other positions are existentially quantified over their marks,
+subject to the requirement that the test take both truth values on
+the marked cells. The split choices just ruled out show that the
+indices of the active positions must coincide. When the
 block has at least two positions, a repeated representative value at
 another index would allow a diagonal choice at an interior index to be
 read as a split choice, a contradiction. For a one-position block the
@@ -717,8 +801,9 @@ $A$ in that flip.
 \end{lemma}
 \begin{proof}
 Translated to the original graph, the ball tests form a finite family $\alpha$ with center and
-flip parameters as arguments. Use a common grid exclusion $t$ for these tests and either sign
-of original adjacency as $\beta$. For each test, sign and ordered list of $t$ columns in $A$,
+flip parameters as arguments. Lemma~\ref{lem:grid} supplies a common
+excluded side length $t$ for these tests with either sign of original
+adjacency as $\beta$. For each test, sign and ordered list of $t$ columns in $A$,
 choose an array of maximum height with these column tests and the own-line and later-failure
 conditions. Height zero is allowed and the height is less than $t$. Add all its cells to $A'$. A ball missing $A'$ cannot
 supply a row of $t$ points with the required column pattern. The new ball test would fail on
@@ -865,13 +950,15 @@ even before a joint realization is known.
 At level $t>0$ write $d=b_{t-1}$. A vertex is \emph{blocked} by $\bx$
 if some entry is within distance $d$. Every child reports all the tests
 $\delta(x_u,z)\le d$, so within a histogram cell the least blocking
-position is fixed whenever it exists. Keep a cell at anchor $v$ for this
-calculation exactly when $v$ is that first blocker. These cells partition
+position is fixed whenever it exists. We charge a cell at anchor $v$
+exactly when $v$ is that first blocker. These cells partition
 the blocked vertices. Indeed the first blocker sees its vertex since
 $d\le r_t$, and all other anchors are excluded, even for repeated entries.
 
 For a lower singleton record $\beta$, let $V_\beta$ be its class.
 Projection onto the last coordinate identifies the class of a child.
+The fixed graph supplies each class total, even when that class does
+not appear in any histogram of the current tuple.
 Let $\mathcal D_\beta$ be the selected cells projecting to $\beta$,
 and write $w(C)$ for the residue stored at cell $C$. In
 $\mathbb Z/L\mathbb Z$ the residue of the far part is
@@ -879,8 +966,9 @@ $\mathbb Z/L\mathbb Z$ the residue of the far part is
  \bigl|\{z\in V_\beta:\ \forall u\ \delta(x_u,z)>d\}\bigr|
           \equiv |V_\beta|-\sum_{C\in\mathcal D_\beta}w(C)\pmod L .
 \end{equation}
-The first term on the right is fixed on the graph. This calculation
-does not determine the support.
+For example, both an empty far part and one of size $L$ give zero
+on the right. To decide which singleton records actually admit a far
+extension, we add a bounded amount of geometric information.
 
 \begin{lemma}\label{lem:const}
 For a fixed ordered list of $A$, labels from bounded alphabets can be
@@ -902,7 +990,9 @@ This choice is made bottom up from the lower singleton records, once
 for the graph and the list of constants.
 
 Let $\bx$ consist of the constants and the current additional entries.
-The nonempty labels within each class are fixed. For the full label
+The set of occupied labels within each class is fixed. In testing
+for far extensions we ignore the special label, whose vertices are
+already blocked by constants. For the full label
 each additional entry blocks at most one of the selected centers, so
 there is a far candidate. Here the initial restriction against $A$ is
 essential. The number of constants can exceed $K$. In a nonempty piece,
@@ -955,8 +1045,8 @@ monadic NIP on finite graphs.
 For $m$ row tuples put all their entries in $A$, of size $O(m)$.
 The column type at the formula's rank and common period determines the
 trace. The polynomial bound excludes $2^m$ traces for large $m$.
-For an interpretation, pull fresh output marks back to unary marks
-on the host, and relativize every quantifier to the domain. Each
+For an interpretation, fresh output marks pull back to unary marks
+on the host. We relativize every quantifier to the domain. Each
 output vertex has a unique representative, so modular counts are
 preserved. A shattering test in the output would yield one of the
 forbidden tests on the host.
@@ -968,13 +1058,20 @@ resolved. An extension missing from an old list can enter a new one through seve
 once. The last such join separates the part of the path known at one endpoint from the part
 known at the other.
 
-For a query of arity $p\ge1$ and quantifier rank $q$ put
+A prefix of length $u$ has $p-u$ coordinates left to choose before
+we evaluate a query of arity $p\ge1$ and rank $q$. Its record therefore
+needs rank $q+p-u$. Every further choice spends one unit of rank and
+adds one coordinate. We use this same budget for the counting tables,
+including the records used to extract their keys. Put
 \[
-  a=q+p,\qquad h=a+p+2,\qquad M=2h+2,\qquad
-  \Rmax=100(M+1)^2 b_h .
+  M=p+q,\qquad h=M-1,\qquad \Rmax=4(M+1)b_h .
 \]
-Here $a$ is a rank budget. We use levels through $h$ with tuple length plus level at most $M$.
-Recall that $r_0=1$, $b_t=2r_t$ and $r_{t+1}=6b_t$. At stage $i\in\{0,\ldots,s\}$ write
+All tuples here are nonempty. Their length plus their level is at most
+$M$, so the highest singleton level is $h$. The choice of $\Rmax$ allows
+two walks of length $M b_h$ inside the inner half of a ball and leaves
+the outer half for the descriptions of records.
+Recall that $r_0=1$, $b_t=2r_t$ and $r_{t+1}=6b_t$.
+At stage $i\in\{0,\ldots,s\}$ write
 $\delta_i$ for distance in $R_i$. Each $Q_i$-color has a unique parent at the next stage.
 Distances are exact through their stated cutoff and infinite beyond it, using saturated
 addition and minima.
@@ -995,8 +1092,12 @@ distance in $(d,r_t]$ from $x_v$ has a place in this particular list even
 though that distance appears as infinity in the child. An unresolved pair
 carries no original adjacency bit until it enters $R_i$.
 
-For $t>0$, once all level-$(t-1)$ singletons are known at \emph{all} stages, form the tags
-$\lambda_i^t$ backwards. The terminal tag $\lambda_s^t$ is empty. At $j<s$ group vertices into
+The tags and the geometric far test below are those
+of~\cite[Section~5]{PWfo}. The tags specify which old witnesses must
+remain distinguishable after a join. Here we also need the residue of
+each class and of every part of it that is blocked by the tuple.
+Once the level-$(t-1)$ singletons are known at \emph{all} stages,
+we form the tags $\lambda_i^t$ backwards. The terminal tag $\lambda_s^t$ is empty. At $j<s$ group vertices into
 the nonempty classes
 \begin{equation}\label{eq:class}
        B_j^t(\beta,\mu)=\{z:T_j^{t-1}(z)=\beta,\quad
@@ -1134,7 +1235,10 @@ where $\far(B,\lambda)$ is the test of Lemma~\ref{lem:far} for the leading
 label $\lambda$. By disjointness and that lemma, $(p_B,f_B)$ is exactly
 $\sigma$ of the old far part of $B$. We have subtracted only residues.
 
-For a new anchor $v$, the relevant shortcut test is
+We now have two descriptions of the same class. One consists of
+possibly overlapping slices, one per old anchor. The other is the
+disjoint partition into charged cells and the far part. Which
+description to use at a new anchor $v$ depends on the test
 \[
         J_v(B)\quad\Longleftrightarrow\quad
                   \kappa(x_v,z)\le r_t\quad (z\in B).
@@ -1187,12 +1291,20 @@ vertex $10$ is unblocked and visible only at the first anchor. In
 the absence of a shortcut at the second anchor it must stay out of
 that list.
 
-To find all relevant $B$, the algorithm first collects classes appearing
-in any old histogram. For a possible shortcut at $v$ it visits each
-joined $(U,V)$ with $\delta_i(x_v,U)+1\le r_t$. The old lists within
-distance $r_t$ of $V$ give candidate pairs $(\beta,\mu)$, which it
-tests by~\eqref{eq:last}. This includes every class admitting a shortcut.
-The algorithm removes duplicate identifiers before applying the lemma.
+For both the lift and the iterator, a class is relevant if it occurs in
+an old histogram or admits a shortcut at some anchor. For each $v$
+and joined $(U,V)$ we compute the remaining distance
+\[
+                  \rho=r_t-\delta_i(x_v,U)-1 .
+\]
+If $\rho\ge0$, the old lists within $r_t$ of $V$ supply possible
+classes $B_j^t(\beta,\mu)$. We admit such a class by this route exactly
+when its map in $\beta$ gives $\delta_j(V,z)\le\rho$ for $z\in B$.
+By~\eqref{eq:last} the union over these routes is precisely the set of
+classes with a successful shortcut. On the two-gap path, the step from
+$7$ to $8$ leaves four units from $0$, enough for $12$ but not $13$.
+We unite these classes with the old histogram classes and remove
+duplicates before applying the lemma.
 Section~\ref{sec:cost} bounds these lists locally.
 
 \subsection{Initialization and truth at the terminal stage}\label{sub:terminal}
@@ -1215,9 +1327,12 @@ star example, the outer count therefore assigns one vote to the center
 and none to the leaves.
 
 \section{Local storage and constant-time access}\label{sec:cost}
-The short sequence alone would still allow cubic work if distances were found by a graph
-search at every vertex. We propagate sets of labels across the rectangles and tabulate just
-the pairs of maps that can produce a short path. In Sections~\ref{sec:cost}--\ref{sec:budget},
+The short sequence alone would still allow cubic work if distances
+were found by a graph search at every vertex. As in~\cite[Section~6]{PWfo},
+we propagate labels across rectangles and tabulate just the pairs of maps
+that can produce a short path. The new issue for storage is whether a
+histogram that records all the residues still has a description of
+bounded quantifier rank. In Sections~\ref{sec:cost}--\ref{sec:budget},
 a polynomial bound in $W$ means $C(\ell)(1+W)^e$, with the query and class implicit and $e$
 independent of $\ell$. Logarithmic factors in time will be accounted for separately.
 
@@ -1267,12 +1382,13 @@ also to the unary maps alone.
 \end{proof}
 
 \subsection{The size of a separated record}\label{sub:size}
-An option used later may refer to a vertex outside the ball in which its
-singleton record was found. A bound just for tuples in that ball would
+An enumeration option can refer to a vertex outside the ball in which
+its singleton record was found. A bound just for tuples in that ball would
 leave the cost of expanding this option undetermined.
 
-Count fields in the expanded description, with one field per identifier,
-distance, bit or residue and a tag represented by one identifier. Let $D\ge1$
+We count fields in the expanded description, with one per identifier,
+distance, binary fact or residue. The unary palette value at a vertex
+and a tag each take one identifier. Let $D\ge1$
 bound the expanded size of each local record in Lemma~\ref{lem:local} and of
 its subrecords. For a product of $u$ local records of total arity $m$ and rank $t$
 with $m+t\le M$ we have the explicit bound
@@ -1303,7 +1419,9 @@ applies after lifting by splitting the realized new tuple anew. We never
 need a polynomial bound in $W$ on the number of different records globally.
 
 \subsection{Propagation by rectangles}
-Use the rectangles from all transitions up to stage $i$. At the time of a nonempty join each
+The graph $R_i$ is the union of the rectangles added through stage $i$.
+We can keep these rectangles intact because the total length of their
+sides is small. At the time of a nonempty join each
 participating old color has diameter at most two in the new graph, and hence also in $R_i$.
 Each of its vertices reaches every opposite color in one step or already belongs to that
 color. By~\eqref{eq:width} there are at most $W$ opposite colors at that transition. Summing
@@ -1311,8 +1429,8 @@ the two side lengths of every rectangle therefore costs $O_\ell(nW)$ memberships
 sides by reference.
 
 Suppose a vertex labeling has polynomially many values in the local balls under consideration.
-To find all labels within a prescribed radius at most $\Rmax/4$ at every vertex, begin with
-its own label at distance zero. In a synchronous step aggregate the previous lists on each
+To propagate labels to a prescribed radius at most $\Rmax/4$, each vertex
+starts with its own label at distance zero. In a synchronous step aggregate the previous lists on each
 side of each rectangle, keeping minima. Send each aggregate, with distances increased by one,
 to every member of the opposite side and keep the previous values. This computes exactly the
 one-hop extension by induction. Formal stays have no effect. An aggregate is contained in a
@@ -1333,9 +1451,11 @@ use the old lists and class data by reference. A lift of a realized record
 takes polynomial work in $W$, since its depth is bounded by $h$.
 
 \subsection{Pair queries without a width factor}\label{sub:oracle}
-For each transition propagate, to every vertex through new distance $b_h$, the identifiers of
-the old color-distance maps. On each resulting list consider all ordered pairs of maps and
-store~\eqref{eq:last} through $b_h$ under the two identifiers. Repeated pairs agree since the
+We need only those pairs of maps that could certify a short
+route. At each transition the identifiers of the old color-distance maps
+propagate to every vertex within new distance $b_h$. For each ordered
+pair of maps on a resulting list we store~\eqref{eq:last} through $b_h$
+under their two identifiers. Repeated pairs agree since the
 shortcut cost depends only on those maps. If the cost is at most $b_h$, the endpoints are
 themselves within new distance $b_h$ and occur together on the list of one of them. A missing
 entry therefore means infinity through the cutoff.
@@ -1355,23 +1475,33 @@ locally, and use tries with radix
 \[
                  2^{\max(1,\lfloor(\log_2 N)/4\rfloor)} .
 \]
-At each occupied prefix allocate a direct array of this size. The work limit of
-Section~\ref{sec:budget} allows at most $N^2$ operations on the part building these tables, so
-identifiers fit in $O(\log N)$ bits and depth is bounded per field. A missing pointer answers
-a failed lookup immediately. Array initialization costs an extra $O(N^{1/4})$ factor only on
+Each occupied internal prefix has a direct array of this size. The work
+limit in Section~\ref{sub:trials} allows at most $N^2$ operations on
+the part building these tables, so
+the identifiers issued before the limit fit in $O(\log N)$ bits and
+the depth is bounded per field. A missing pointer answers
+a failed lookup immediately. If shifts are unavailable, the digits
+of each identifier are computed once during preprocessing and stored
+in an array under that identifier. Repeated doubling and subtraction
+suffice for this conversion in polylogarithmic time. Masks for
+partitions of positions can equally be stored as lists of indices
+of query-bounded length. Array initialization costs an extra $O(N^{1/4})$ factor only on
 the work of building the sparse tables. Vertex arrays, group lists and the quadratic grouping
 passes use no such factor. An unfinished construction is abandoned before any answer is
 issued.
 
 \section{Counting connected tuples and retrieving their records}\label{sec:counts}
+The product correction of~\cite[Section~7]{PWfo} concerns actual
+tuples, irrespective of the logic used to distinguish their records.
 Consider two one-coordinate records that both force the same vertex. Their counts multiply to
 one, but they cannot describe two separated components. A join can make the formal pair look
 connected without resolving that inconsistency. We correct precisely these overcounts before
 lifting any logical information.
 
-At rank $t\le a$, call a nonempty tuple \emph{connected at $i$} if the graph on its positions,
+At rank $0\le t\le h$, call a nonempty tuple \emph{connected at $i$} if the graph on its positions,
 joining positions at $\delta_i$-distance at most $b_t$, is connected. This includes singletons
-and allows repeated coordinates. For each length $1\le m\le p$ store the number $c_i(U)$ of
+and allows repeated coordinates. For each length
+$1\le m\le p_t:=\min\{p,M-t\}$ we store the number $c_i(U)$ of
 connected tuples with record $U=T_i^t$. The rank and length are implicit. Once the singleton
 tables through $h$ are known, different counting ranks can be processed independently. At
 stage zero all entries of a connected tuple coincide.
@@ -1385,28 +1515,35 @@ $b_t$, restoring position order. Apply~\eqref{eq:last} and keep the key only if 
 new distances connect it. This uses the root data alone. No extension list of an unrealized
 tuple is lifted.
 
-To generate the keys, at each vertex $v$ collect the old rank-$(t+p)$ singleton records
-occurring at new distance at most $p b_t$ from $v$. Each can yield all old connected block
-records of length at most $p$ rooted there. Append coordinates along a spanning tree, each
+A block of length at most $p_t$ takes at most $p_t-1$ extensions to build
+from its first vertex. Thus the required singleton level is
+$t+p_t-1\le h$. At each vertex $v$ we collect the old singleton records of
+that level occurring at new distance at most $p_t b_t$ from $v$.
+From each root we generate the old connected block records by appending
+coordinates along a spanning tree, each
 within $b_t$ of an earlier coordinate. Before each append the current rank is at least $t+1$,
 so $r_{t+1}\ge b_t$ ensures visibility and the child can test the threshold exactly.
 We follow every present key, even a key of weight zero.
-Conversely every chain of these choices has a realizing tuple, since each list entry is
-witnessed for the current prefix. Apply permutations, truncate to rank $t$ and remove
-duplicates.
+Conversely, any realization of the current record admits the next choice,
+since the chosen cell is present in that very record. Induction therefore
+realizes the entire chain. Permuting back to position order and truncating
+to rank $t$ gives the desired records, from which we remove duplicates.
 
 For each partition, try the products of the resulting block records and apply the connectivity
 test. Deduplicate globally. Every actual key occurs at least at the first vertex of its tuple,
-since all its entries are then within $(p-1)b_t$ at the new stage. All records used at one
-vertex come from a local ball, even allowing the extra steps along the old spanning trees.
+since all its entries are then within $(p_t-1)b_t$ at the new stage.
+Even with the extra steps along the old spanning trees, the entries used to
+generate a key at $v$ lie within $(2p_t-1)b_t\le\Rmax/2$ of $v$.
 Lemma~\ref{lem:local} bounds the work per vertex by a polynomial in $W$ up to sorting costs.
 The balls generate keys only. The weights of their blocks always come from the \emph{global}
 old count table.
 
 \subsection{Correction by the actual component partition}
-Initialize each retained key at weight $\prod_{B\in\pi}c_j(U_B)$. Process the keys in
-increasing number of blocks. When the final weight $w(K)$ is known, send it once as a
-subtraction to every retained proper refinement whose block records are the corresponding
+The independent choices of blocks give each retained key an initial
+weight $\prod_{B\in\pi}c_j(U_B)$. Any failure of separation merges
+blocks, so we process keys in increasing number of blocks. As soon as
+the final weight $w(K)$ is known, we subtract it once from every
+retained proper refinement whose block records are the corresponding
 projections of $P_K$. Equivalently, with $K'\prec K$ meaning that $K'$ is strictly coarser and
 projects to the prescribed records of $K$, the recurrence is
 \[
@@ -1436,7 +1573,7 @@ therefore delete exactly the unwanted tuples, once each.
 \end{proof}
 
 This correction uses exact integers throughout. A positive multiple of $L$
-survives. Discard only keys of exact weight zero. For a positive weight the old product $P_K$ is realized, so
+survives. We discard only keys of exact weight zero. For a positive weight the old product $P_K$ is realized, so
 Lemma~\ref{lem:lift} gives one new record to which we add $w(K)$. The integers in these
 products and sums have $O_p(\log N)$ bits, since there are at most $n^m$ ordered tuples. At
 $s$ all tuples are connected. Summing the weights of the final rank-$q$ records satisfying
@@ -1454,14 +1591,15 @@ is constant time, even if the tuple is disconnected at $j$. No table of all $n^p
 is needed.
 
 \section{Enumeration with worst-case delay}\label{sec:delay}
-A large candidate list might have just one surviving entry after subtraction. Even the exact
-number of surviving entries does not say where that entry lies. We therefore partition each
-requested set of extensions into disjoint, nonempty options. A full group produces an answer
-after bounded work. For a remaining piece, proximity to a prefix vertex allows the problem to
+Of a long list of candidate extensions, just one might survive the
+subtractions. Its exact count tells us nothing about where to find it.
+Following the ordinary FO traversal~\cite[Section~8]{PWfo}, we partition each
+requested set of extensions into disjoint, nonempty options. A full group produces an answer after bounded work. For a remaining piece, proximity to a prefix vertex allows the problem to
 be passed to the preceding stage.
 
 \subsection{The extension problem}
-Fix $1\le t\le a$, a prefix $\bx$ of length $1$ through $p-1$ and $d=b_{t-1}$. At stage $i$ the call
+Fix a prefix $\bx$ of length $1\le u<p$ and a rank $t\ge1$
+with $u+t\le M$. Put $d=b_{t-1}$. At stage $i$ the call
 \[
    \List(i,\bx,T,\mu)\quad\text{enumerates}\quad
    \{z:T_i^{t-1}(\bx,z)=T,\ \lambda_i^t(z)=\mu\}.
@@ -1480,7 +1618,8 @@ All weights inside the child records remain part of their identities.
 \subsection{Near extensions}
 In the union of the supports of the lists~\eqref{eq:child} of $P$ take each distinct child and tag pair
 $(U,\nu)$ with some last-to-prefix distance at most $d$. Lift $U$ and drop the leading label
-of $\nu$ to obtain the output index. Choose the first position within $d$ as anchor. Let $I$
+of $\nu$ to obtain the output index. The first position within $d$
+serves as the unique anchor. Let $I$
 be its component at threshold $b_t$ in the old prefix, and $U_I$ the projection to $I$ and the
 last coordinate. The option calls
 \[
@@ -1495,11 +1634,12 @@ of the two sets. Choosing one anchor and coalescing duplicates avoids multiple o
 extension near several coordinates.
 
 \subsection{Far extensions}
-Consider the classes~\eqref{eq:class} visible in some list of $P$ or reachable from a prefix
-entry by a shortcut~\eqref{eq:last} of length at most $r_t$. Visit each class once. If the far
-test succeeds, take the product of the lower prefix with $\beta$ and lift it. Index by the
-lifted child and the future tag $\mu$. Store one option for the collection of full groups if
-nonempty and one per piece passing the far test.
+The class search of Section~\ref{sub:lift} visits each class visible
+in $P$ or reached by a shortcut of total length at most $r_t$ once.
+For each class passing the far test we lift the product of the lower
+prefix with $\beta$. The lifted child and the future tag $\mu$ index
+one option for the collection of full groups if nonempty, and one
+for each piece passing the far test.
 
 Each stored option has a witness by Lemma~\ref{lem:far}. For a valid request, every far
 solution belongs to a considered class, since at $i$ it must be within $r_t$ of a prefix
@@ -1585,8 +1725,10 @@ with its requested residue. On a nonempty graph one can also test a given
 assignment by looking up its terminal record and the precomputed truth bit.
 
 \section{The time bound without class advice}\label{sec:budget}
-A small power of the width is harmless on a linear pass and potentially fatal on a quadratic
-pass. We separate the two costs before choosing the number of stages. In particular, a
+A small power of the width is harmless on a linear pass and potentially
+fatal on a quadratic pass. We first separate the two costs and choose
+the number of stages as in~\cite[Section~9]{PWfo}. We then show how to
+make the dense part quadratic by summing packed columns. In particular, a
 quadratic scan that expanded even one map per comparison would defeat the estimate.
 
 \subsection{The order of construction}
@@ -1597,25 +1739,30 @@ records forward. At each higher rank through $h$ it starts with empty terminal t
 backwards through~\eqref{eq:class} to form the groups, pieces, tags, totals modulo $L$ and class lists at active
 sides, then initializes stage zero and lifts the singleton records forward.
 
-After all singleton ranks are available, at each required rank through $a$ the algorithm
-initializes the coincident tuples and sweeps the stages in increasing order. It generates and
+Once the singletons are available, the sweep at each rank $0\le t\le h$
+starts with the coincident tuples of lengths through $p_t$ and proceeds
+in increasing order of stages. It generates and
 corrects the keys of Section~\ref{sec:counts}, lifts only positive keys, stores their access
 tables and attaches the options of Section~\ref{sec:delay} for the relevant prefix lengths.
 The old prefix lookups are available at each transition, and projected child identifiers can
 be assigned directly. Evaluating the final records gives the count and prunes the viable
-prefix lists. No other initialization enumerates assignments.
+prefix lists. The lengths needed for a recursive prefix call only decrease, and an
+appended vertex costs one level. Thus no lookup exceeds the budget $M$,
+including when $p=1$ and $q=0$.
 
 \subsection{Two work bounds}
 \begin{lemma}\label{lem:work}
-For a fixed trial $\ell$, the chain construction and the greedy scans with prepared pair
-dictionaries take $O_{\ph,\ell}(N^2\log^K N)$ time for an absolute $K$, independently of $W$.
-On the class, the remaining work, including the construction of all the dictionaries, is
-bounded by
+For a fixed trial $\ell$, the chain construction and the greedy scans
+using the prepared pair dictionaries take $O_{\ph,\ell}(N^2\log^K N)$ time for an absolute $K$, independently of $W$.
+On the class, the remaining work, including the construction of all the
+dictionaries, admits the bound
 \begin{equation}\label{eq:meter}
              C(\ell) N^{5/4}(1+W)^e\log^{K'} N ,
 \end{equation}
-where $e$ is independent of $\ell$. This estimates the work of a full trial before imposing
-the time limit below.
+where $e$ is independent of $\ell$. The estimate counts the requests
+of the full construction, charging for direct arrays at all occupied
+prefixes. The implementation performs only the prefix of this work
+that fits the limit in Section~\ref{sub:trials}.
 \end{lemma}
 \begin{proof}
 For the first bound set $\ell_N=\lceil\log_2 N\rceil$. During one guess of $g$ and one shrinking
@@ -1658,30 +1805,62 @@ descriptors can be done on the corresponding local strings, charging their lengt
 polynomial. Global sorting adds a logarithm of the total number of keys, which is
 $O_{\C,\ph,\ell}(\log N)$ since $W\le n$.
 
-A sweep starts each transition with newly indexed records of the bounded size in
-Lemma~\ref{lem:local}. It never expands a product of choices over the previous stages. Thus
-the powers contributed by the fixed-depth operations do not accumulate over $s$. The only
-additional power of $N$ is the $1/4$ for direct arrays. This proves~\eqref{eq:meter}.
-Equivalently one can budget the arrays as one radix-sized allocation per occupied prefix of
-each short key, assigning identifiers sequentially until the work limit is reached.
+At each transition we start afresh with indexed records bounded by
+Lemma~\ref{lem:local} and~\eqref{eq:productsize}. We never expand a
+product of choices over the previous stages. Thus the powers contributed
+by fixed-depth operations do not accumulate over $s$.
+
+To see that the use of direct arrays is consistent with this estimate,
+first count the abstract descriptors, keys and operations, before
+assigning addresses. The bounds just proved give at most
+$C_1(\ell)N(1+W)^{e_1}\log^{K_1}N$ such requests, with $e_1$
+independent of $\ell$. A key has a bounded number of fields for fixed
+query and trial. Charging a constant number of radix-sized arrays per
+field, including initialization, gives~\eqref{eq:meter}. This charge
+suffices for every prefix of the execution with at most $N^2$ requests,
+since sequential identifiers then have boundedly many radix digits.
+Whenever the full estimate is below $N^2$, all requests fit and this
+same accounting covers the entire execution. No larger execution
+has to be represented in memory.
 \end{proof}
 
-\subsection{A bounded number of trials}
-\begin{proof}[Proof of Theorem~\ref{th:A}]
-The algorithm tries $\ell=1,\ldots,\lfloor\log_2 N\rfloor$, in order. In each trial it meters
+\subsection{A bounded number of trials}\label{sub:trials}
+The uniform space bound needs some care when the query is large compared
+with the matrix. Before allocating even the first partition, the algorithm
+compares $H=5\Rmax+1$ with $N$, saturating every positive sum and product
+at $N+1$ while computing the radii and $H$. If $H>N$, it goes directly
+to the exhaustive procedure below. For $H\le N$, the dense part uses
+at most $N$ levels, each with $O(N^2)$ words per shrinking step.
+There are at most $O(\log N)$ stages in any attempted trial and at most
+$h+1$ ranks. Trials reuse space. Sparse tables are allocated incrementally
+under the work limit, including all initialization and temporary storage.
+Partitions of a position set and products of lists are generated one at a
+time. No table indexed by all possible formulas, tags or residues is allocated.
+
+The exhaustive procedure runs through assignments in depth-first order,
+evaluating the formula by recursion, looping over one vertex at each
+binder. It accumulates an exact count, then starts a fresh traversal
+for streaming the answers. The formula stack, vertex indices and partial
+counts take polynomial space in $N+k$, since even an answer count needs
+only $O(1+p\log N)$ bits and the moduli together have at most $k$ bits.
+This also handles $n\le1$. Thus one fixed logarithmic word size in the
+total input length suffices on every input, with no unit-cost operation
+on an entire long query or count.
+
+\begin{proof}[Proof of the near-quadratic bound in Theorem~\ref{th:A}]
+After the size test, the algorithm tries $\ell=1,\ldots,\lfloor\log_2 N\rfloor$, in order. In each trial it meters
 only the work of~\eqref{eq:meter}, abandoning the trial if that work would exceed $N^2$
 elementary operations. It charges all sparse table preparation, including initialization of
 direct arrays, to this limit. The quadratic scans use the first bound of Lemma~\ref{lem:work}
 even in an abandoned trial. No answers have been issued. With the first completed trial it
-returns the count and iterator. If every trial fails, it counts by exhaustive finite semantics
-and starts a fresh depth-first scan for enumeration. Every operation of a completed trial is
+returns the count and iterator. If every trial fails, it uses the same exhaustive procedure. Every operation of a completed trial is
 exact on arbitrary graphs, and so is this fallback.
 
 Fix $\C$ and $\ph$. From~\eqref{eq:width}, for some $c$ independent of $\ell$ and every $\eta>0$,
 \[
                 1+W\le C_{\ell,\eta} N^{c/\ell+\eta}.
 \]
-Choose one integer $\ell_*$ with $ce/\ell_*<1/4$ and take $\eta=1/(8(e+1))$. For this fixed
+We fix an integer $\ell_*$ with $ce/\ell_*<1/4$ and take $\eta=1/(8(e+1))$. For this fixed
 trial, even absorbing $\log^{K'}N$ into a constant times $N^{1/8}$, the exponent
 in~\eqref{eq:meter} is at most
 \[
@@ -1689,7 +1868,7 @@ in~\eqref{eq:meter} is at most
                   <\frac74<2 .
 \]
 Consequently there is $N_*$ such that for all $N\ge N_*$ the trial $\ell_*$ is available and
-fits the limit. Taking $N_*\ge 2^{\ell_*}$, the number of attempted trials and every attempted
+fits the limit. Taking $N_*\ge\max\{H,2^{\ell_*}\}$, the number of attempted trials and every attempted
 index satisfy
 \[
        \ell\le\ell_0(\C,\ph):=\max\{\ell_*,\lceil\log_2 N_*\rceil\}
@@ -1706,16 +1885,128 @@ worst-case delay. On the finitely many remaining input sizes even the exhaustive
 bounded delay for fixed $\ph$.
 \end{proof}
 
-The power two is necessary in the individual-entry matrix model. On the hereditary class of
-graphs with at most one edge, deciding the fixed sentence asking for an edge on the empty
-graph requires probing one entry for every unordered pair. Otherwise inserting the
-corresponding edge leaves the computation unchanged.
+\subsection{Quadratic time with word operations}\label{sub:packed}
+Only the dense passes can still cost more than quadratic time. In particular,
+a vertex may move $\Theta(\log N)$ times during refinement, and each move
+changes a column of counts for all rows. The useful way to batch the work
+is across rows. One Boolean operation can advance the same addition on
+a logarithmic number of rows, even when the moving vertices are scattered
+throughout the matrix.
+
+\begin{lemma}\label{lem:packed}
+Suppose the adjacency matrix is individually accessible and the RAM supports
+unit-cost bitwise Boolean operations and shifts on words. At a fixed level,
+all row counts into the children of splitting blocks can be maintained
+in $O(N^2)$ time over the entire sequence of refinements in one shrinking
+step with one guess, including the work to unpack the counts.
+\end{lemma}
+\begin{proof}
+In one scan of the matrix we pack each column into words, one bit per
+row, in the same order for every column. We use $w=\lfloor\log_2 N\rfloor$
+rows per word and pad the last group with zeros. A largest child retains
+the identifier of its parent. Its counts follow by subtracting those of
+all the other children from the parent counts.
+
+Consider a nonretaining child $X$ of size $r$. For one group of $w$ rows
+we read the $r$ packed words for the columns in $X$. We add them in a
+balanced binary tree, padding to the next power of two. A partial sum is
+represented by one word for each bit position, with the bit of each row
+in the same position throughout. At height $j\ge1$, each addition takes $O(j)$ Boolean
+operations. Indeed, for two bit planes $A,B$ and incoming carry plane $C$,
+the sum and outgoing carry are
+\[
+ A\mathbin{\oplus}B\mathbin{\oplus}C,\qquad
+ (A\land B)\lor\bigl((A\mathbin{\oplus}B)\land C\bigr),
+\]
+with the initial carry zero. Carries go to the next plane of the same
+row. The $O(r/2^j)$ additions at height $j$ give a total cost
+$O(r+r\sum_{j\ge1}j/2^j)=O(r)$, including the input reads. Extracting the counts
+one bit at a time costs $O(w\log(1+r))$ per group. Over all groups the
+cost for $X$, including the subtractions, is
+\[
+              O\bigl(\lceil n/w\rceil r+n\log(1+r)\bigr).
+\]
+
+The first term sums to $O(N^2)$ because each moved vertex enters a child
+of at most half its former block size. For the second term, charge each
+member of $X$ the amount $\log(1+r)/r$. For any one vertex the successive
+sizes at moves decrease at least geometrically. There is at most one in
+each interval $[2^j,2^{j+1})$, so its total charge is bounded by a
+constant times $\sum_{j\ge0}(j+1)2^{-j}$. Hence
+$\sum_X\log(1+|X|)=O(n)$. This pays for unpacking even if most children
+are singletons. Initial counts come from one ordinary scan.
+\end{proof}
+
+\begin{proof}[Proof of the quadratic bound in Theorem~\ref{th:A}]
+There is no need to search for the unknown trace factor $\Gamma$ on
+the quadratic passes. In a trial $\ell$ we run just the guess $g=b$ of
+Lemma~\ref{lem:shrink} at each step, abandoning the trial if that guess
+is rejected. The proof for one guess works for every integer $g\ge1$.
+Powers of two were used only to organize the search. For every fixed $\ell$ we eventually have
+$\Gamma\le N^{1/\ell}\le b$, by~\eqref{eq:gamma}. Moreover, every
+successful guess $g=b$ gives the same form of~\eqref{eq:width}. The
+small case costs at most $8b^3$ classes and in the other case
+$h_0=O(b^3\log^2 N)$. Raising this to the fixed power $H$ and applying
+the trace bounds still gives $b^{O(H)}N^{o(1)}$, with the power
+independent of $\ell$.
+
+For completeness, all the remaining dense bookkeeping can be done by
+scans. At each level there are at most $n-1$ actual splits and at most
+$2(n-1)$ children over these splits, counting the retaining children.
+For a new column, a changed parent identifier or an occurrence test,
+a scan splits the affected blocks by a bit or a bounded set of outcomes.
+A split into several children can be processed by one membership bit per
+new child. Arrays indexed by block and outcome suffice, and another scan
+recovers sizes and minima. At the top level we update mixed totals by
+removing the old contribution of a split block and adding those of its
+children. Lemma~\ref{lem:packed} pays for the underlying counts.
+A queue of newly exposed minima and a bit per vertex prevent duplicate
+arrivals. The sampler and trace representatives use one linear scan per
+arrival, and a scan for a mixed row is needed only at saturation.
+The weights fit in a constant number of words since $B=32b^3$ and
+the total is at most $nB+n^3$. Maintaining the quotient and remainder
+of each skip counter on increment or reset requires no division.
+All partitions by representatives, defaults and join lists use quadratic
+time per stage as before.
+
+The greedy passes compare only distances and identifiers. Each comparison
+uses a bounded number of word operations for fixed query and trial,
+including the shifts and masks for trie access. At each stage and rank we sort
+the vertices once by their pair of identifiers in $O(N\log N)$ time.
+The subsequent scans keep the remaining vertices in list order. Computation of $b$ takes polylogarithmic time
+for fixed $\ell$. Multiword arithmetic on record entries and answer
+counts remains in the metered part. Thus each attempted fixed trial
+costs $O_{\ph,\ell}(N^2)$.
+
+With the new constant in the width exponent, the same choice of a
+sufficiently large fixed $\ell_*$ makes~\eqref{eq:meter} fit below $N^2$
+for all sufficiently large $N$. We also require
+$\Gamma\le N^{1/\ell_*}$ there. The bounded-trial argument applies
+unchanged. The packed sums are exact, so all record and delay guarantees
+are preserved.
+\end{proof}
+
+The quadratic bound is optimal when each input probe returns one
+matrix entry, even on the hereditary class of graphs with at most one
+edge. On the edgeless graph
+a deterministic algorithm deciding whether there is an edge must probe
+one entry for every unordered pair. Otherwise adding that edge gives
+the same computation. The exact answer count for this sentence also
+decides it, as does the first output or exhaustion. Thus the same
+lower bound holds for counting and for preprocessing with constant
+delay, including when the algorithm subsequently packs its own copy
+of the matrix.
 
 \section{Effective bounds and the hereditary dichotomy}\label{sec:effective}
-The choice of $\ell_*$ was existential. To make a computable bound on the running time, we
-need an effective source of the shattering bounds used in the proof. Conversely, a solver with
-a computable running-time bound can itself be used to find forbidden orders, without testing
-membership in the promised class.
+The data bound tells us that some fixed trial succeeds on all large
+inputs of the class. To bound that trial computably in the query we
+need effective bounds on shattering. We follow the ordinary FO proof
+of~\cite[Theorem~B and Section~10]{PWfo} for the obstruction theory,
+the search for a finite failure and the example at the end of this
+section. The type argument here needs ordinary FO proof search only,
+even though the records carry modular information. In the reverse
+direction we will need to preserve an entire enumeration, including
+the names in each output tuple.
 
 \subsection{The excluded patterns}\label{sub:patterns}
 We use the published results of Dreier, M\"ahlmann and Toru\'nczyk~\cite{DMT}, with numbering
@@ -1745,7 +2036,7 @@ By~\cite[Theorem~1.6]{DMT}, existence of a finite excluded order for each radius
 computability requirement is exactly monadic NIP.
 
 \subsection{From exclusions to computable parameter factors}
-Suppose such an $f$ exists. Take the recursively enumerable FO theory consisting of the simple
+Given such an $f$, consider the recursively enumerable FO theory consisting of the simple
 graph axioms and sentences forbidding the indicated finite induced subgraphs at every radius.
 Impose no constraints on extra unary marks. By the structural theorem the class of all its
 graph models is monadically dependent. For a specified ordinary FO formula on two vertices, shattering
@@ -1783,52 +2074,75 @@ concatenating lists, multiplication for nested loops, even squaring for a local 
 logarithmic comparison bound for a global sort. These choices require no optimal exponent.
 After choosing $\ell_*$ and the slack as in Section~\ref{sec:budget}, all constants and a
 sufficient $N_*$ are computably bounded, using elementary effective growth bounds for powers
-and logarithms. We increase $N_*$ to at least $2^{\ell_*}$.
+and logarithms. In both implementations $N_*$ can be increased to
+$\max\{N_*,H,2^{\ell_*}\}$. For Section~\ref{sub:packed}, applying
+\eqref{eq:gamma} with slack $1/(2\ell_*)$ gives a computable threshold
+beyond which $\Gamma\le N^{1/\ell_*}$ as well.
 Finite simulation of all trials and the fallback on all smaller graphs bounds
 the remaining cases. Maximizing over normalized formulas of
 bounded size in the fixed vocabulary yields computable factors for preprocessing and delay.
 
 \subsection{Transferring the entire query}\label{sub:direct}
-The efficient interpretation theorem of~\cite[Theorem~1.8]{DMT} gives,
-for every hereditary monadically independent class, a polynomial-time
-map from an arbitrary finite $H$ to a graph $G$ in the class. Fixed
-uncolored FO formulas $\delta(x)$ and $\theta(x,y)$ define a domain of
-single vertices and an edge relation giving a copy of $H$. Replace
-edge atoms by $\theta$, guard the displayed variables by $\delta$ and
-relativize each ordinary quantifier to $\delta$. The modular translation is
+For a decision reduction it suffices that the interpreted graph be
+isomorphic to the input. For enumeration we also need the isomorphism,
+and searching for it between two arbitrary copies would introduce a
+new algorithmic problem. A single auxiliary path lets us read off the
+names in preprocessing.
+
+\begin{lemma}\label{lem:transfer}
+On a hereditary monadically independent class, a solver as in
+Theorem~\ref{th:B}\,(1), even on uncolored inputs, gives a solver
+for the same task on all graphs with any fixed finite unary palette.
+For enumeration the translation preserves repetitions of coordinates
+and adds $O(p+1)$ time per output after preprocessing.
+\end{lemma}
+\begin{proof}
+By~\cite[Theorem~1.8]{DMT}, a polynomial-time map sends any finite
+graph $H$ to a graph in the class on which fixed uncolored FO formulas
+$\delta(x)$ and $\theta(x,y)$ define a copy of $H$. The domain consists
+of single vertices, with one representative per interpreted vertex.
+
+For such an interpretation $I$, each edge atom translates by $\theta$.
+We guard all displayed variables by $\delta$, including unused ones,
+and relativize the ordinary quantifiers to $\delta$. At a modular
+binder we use
 \[
        \bigl(Q_{m,r}z\,\psi\bigr)^I
          = Q_{m,r}z\,\bigl(\delta(z)\land\psi^I\bigr).
 \]
-There is exactly one representative per interpreted vertex. Hence the
-guard preserves the actual number of witnesses at each binder. Induction
-gives a bijection on ordered answers, including repetitions. Ordinary FO
-already yields the $\mathrm{AW}[*]$ decision hardness of~\cite[Theorem~1.7]{DMT}.
-Testing whether an iterator produces a first answer or reports exhaustion
-includes sentence decision. For counting, the interpreted ordered
-$k$-clique query gives $k!$ answers per clique. Division by $k!$ gives
-$\#\mathrm W[1]$-hardness under parameterized counting reductions.
+The guard is inside the count. Each satisfying vertex contributes exactly
+once, so the number of witnesses agrees before reduction modulo $m$.
+Induction through arbitrary nesting gives a bijection on ordered answers.
 
-Enumeration requires returning the original vertex names. Here is an
-explicit way to recover them even from an isomorphic copy, while encoding
-the unary palette. Number the vertices of $H$ from $1$ to $n$. Before
-applying the interpretation theorem, attach to vertex $i$ a private path
-of length $i+2$ and $3+c_i$ additional private leaves, where $c_i$ is the
-integer coding its unary predicates, zero when unmarked. The size is
-polynomial. The original vertices are exactly those of degree at least four.
-The number of their degree-one neighbors gives each code by a fixed FO
-test, since the palette is fixed. Their induced edges are unchanged.
+To recover this bijection, first decorate the input $H$ on $[n]$, for
+$n\ge1$. Add a disjoint path $s_0s_1\cdots s_n$, join vertex $i$ to
+$s_i$, and attach $3+c_i$ private leaves to $i$, where $c_i$ encodes
+its unary predicates as a bit mask. This adds only $O(n)$ vertices for
+a fixed palette. Precisely the originals have degree at least four.
+Their numbers of degree-one neighbors recover their codes by fixed FO
+tests, since every $s_i$ with $i\ge1$ has degree two or three.
+The edges among the originals have not changed.
 
-Inside the interpreted decorated graph, restrict to these originals,
-decoding the marks and guarding the quantifiers a second time. Evaluating
-the fixed interpreting formulas on all vertices and pairs costs a fixed
-polynomial. At each original vertex the unique longer pendant path can
-be followed outside the original domain, and its length recovers the input
-index. Preprocessing therefore gives a direct dictionary from interpreted
-vertices to input vertices. Translating an output then takes $O(p+1)$
-word operations. This construction transfers the whole enumeration
-guarantee, including delay, and transfers the marked tasks via uncolored
-graphs. Empty inputs are handled directly.
+Apply the efficient interpretation to this decorated graph. Inside its
+interpreted copy, a second one-vertex interpretation restricts to the
+originals and decodes the marks. Both translations use the guard above.
+The composed query has length bounded computably in the input query
+length. Evaluating the fixed defining formulas on all vertices and pairs
+takes polynomial time. Deleting the originals in the copy leaves isolated
+leaves and a single nontrivial path. Its only endpoint of degree one
+\emph{before deletion} is $s_0$, also when $n=1$. Traversing from that
+endpoint, each $s_i$ for $i\ge1$ identifies its unique original neighbor
+as vertex $i$. An array indexed by host vertices now translates each
+answer in $O(p+1)$ word operations, without filtering outputs. The empty
+graph is handled directly. The polynomial construction and the fixed
+translation preserve the required parameter bounds for each task.
+\end{proof}
+
+Already the ordinary FO fragment gives the $\mathrm{AW}[*]$ decision
+hardness of~\cite[Theorem~1.7]{DMT}. Testing the first answer or
+exhaustion includes sentence decision. For counting, the interpreted
+ordered $k$-clique query gives $k!$ answers per clique. Division by $k!$
+gives $\#\mathrm W[1]$-hardness under parameterized counting reductions.
 
 \subsection{A computable clock yields excluded orders}
 \begin{proof}[Proof of Theorem~\ref{th:B}]
@@ -1838,18 +2152,23 @@ the unrestricted bound in condition~1 fails. Suppose there is a solver
 with that bound on the hereditary class. Fix computable majorants for
 its running time, including its delay in the enumeration case.
 
-For each $r$ and each fixed template at radius $r$, consider the
+We apply the finite-failure search of~\cite[Section~10]{PWfo}, with
+the test for failure adapted to the selected task. For each $r$ and
+each fixed template at radius $r$, consider the
 hereditary closure of all finite orders of that template. This auxiliary
 class is monadically independent by the obstruction characterization.
 If the solver were correct within its bounds on the entire auxiliary
-class, even just on uncolored inputs, Section~\ref{sub:direct} would
+class, even just on uncolored inputs, Lemma~\ref{lem:transfer} would
 give the excluded unrestricted algorithm for this very task.
 The interpretation and polynomial blowup here can depend on the fixed
 template. We need no uniform way to obtain them.
 
-There is thus a finite failure. Search over orders, labeled induced
-subgraphs and formulas. For each test compute the true answers by
-exhaustion and run the solver up to its bounds. For an iterator check
+There is thus a finite failure. We enumerate orders, labeled induced
+subgraphs and formulas by increasing total encoding length. At each
+test we compute the true answers by exhaustion and run the solver up
+to its bounds. Here a test of nonemptiness alone, sufficient for the
+ordinary FO decision reduction in~\cite{PWfo}, could miss every
+failure of a proposed enumerator. We check
 preprocessing, time to the first answer or exhaustion, each subsequent
 delay, every output's membership and uniqueness, and final exhaustion
 with the correct set. A timeout or extra answer is a failure. At most
@@ -1870,11 +2189,13 @@ sentences would decide it as well. This gives the final assertion.
 \end{proof}
 
 \subsection{An ineffective exclusion inside monadic NIP}\label{sub:ineffective}
-Choose a function $F$ with no computable majorant. For instance, take
+The following example from~\cite[Section~10]{PWfo} separates finiteness
+from computability even for the stronger query language. Let $F$ have
+no computable majorant. For instance, we may take
 $F(r)$ to be one plus the maximum halting time among halting programs
 of length at most $r$ in a fixed universal language, with empty maximum zero. A computable
-majorant would decide halting by bounded simulation. Take the hereditary
-closure of one unflipped star $r$-crossing of order $F(r)$ for each
+majorant would decide halting by bounded simulation. Our class is the
+hereditary closure of one unflipped star $r$-crossing of order $F(r)$ for each
 $r\ge1$. Every exclusion function exceeds $F(r)$ at each $r$.
 
 To check monadic NIP fix an obstruction radius $u$. The tail of these
@@ -1917,26 +2238,38 @@ finding sufficiently large permitted patterns.
 \section*{Scope of the finite checks}
 The accompanying \texttt{verify.py} compares the record operations with
 explicit finite calculations. One computation recomputes all distances
-and extends tuples one vertex at a time with the same fixed tags.
-A second evaluates formulas directly on the input matrix. The comparisons
+and extends tuples one vertex at a time. It shares the tags and the
+routine that merges equal record keys with the update algorithm.
+Separate comparisons reconstruct path histograms by counting vertices
+and evaluate formulas directly on the input matrix. The comparisons
 include projection, separated products, overlapping anchor lists, positive
 classes of residue zero, correction of unrealizable component products,
 and equality of emitted sets and exact counts. The tests exercise a missing
-index as well as productive recursion. They include selected nested
+index as well as productive recursion. On the path with two missing
+edges they compare the candidate classes and option indices for every
+one-vertex prefix with the exact radius after both joins. They include selected nested
 sentences on every labeled simple graph through order four and selected
 queries with several free names.
 
 These checks use dense tables and may reconstruct options during iteration.
-They test the identities on finite instances. The proofs of the type and
-time bounds, worst-case delay, and the effectiveness criterion are analytic.
-The checks do not verify the external interpretation theorem.
+They test the identities on finite instances. The script
+also checks packed column sums against row-by-row addition and recovers
+the original names in relabeled copies of the decorated graphs. It does
+not test the external interpretation theorem. The proofs of the type
+and time bounds, worst-case delay and the effectiveness criterion are analytic.
 
 \section*{Author contributions and use of AI}
 Qian Peng and Peiwei Wu conceived the research program, formulated the algorithmic framework and proof strategy, reviewed and revised the manuscript, and take responsibility for the content of the paper. AI assistants (Antigravity and Codex) contributed to proof exploration, verification scripting, and manuscript drafting.
 
-\begin{thebibliography}{18}
+\begin{thebibliography}{21}
 \setlength{\itemsep}{5pt plus 1pt minus 1pt}
 \raggedright
+\bibitem{BKS}
+Christoph Berkholz, Jens Keppeler and Nicole Schweikardt.
+Answering FO+MOD queries under updates on bounded degree databases.
+In \emph{ICDT 2017}, LIPIcs 68, 8:1--8:18, 2017.
+\doi{10.4230/LIPIcs.ICDT.2017.8}.
+
 \bibitem{BGLS}
 Steffen van Bergerem, Martin Grohe, Charlotte Lenz and Nicole Schweikardt.
 A rank-preserving Gaifman normal form for first-order logic on weighted structures.
@@ -1958,7 +2291,7 @@ In \emph{ICALP 2025}, LIPIcs 334, 147:1--147:19, 2025.
 \'Edouard Bonnet, Ugo Giocanti, Patrice Ossona de Mendez and St\'ephan Thomass\'e.
 Twin-width V: Linear minors, modular counting, and matrix multiplication.
 In \emph{STACS 2023}, LIPIcs 254, 15:1--15:16, 2023.
-\doi{10.4230/LIPIcs.STACS.2023.15}. Full text, \arxiv{2209.12023}.
+\doi{10.4230/LIPIcs.STACS.2023.15}. Full text, \arxiv{2209.12023v1}.
 
 \bibitem{Variants}
 Karolina Drabik, Ma\"el Dumas, Colin Geniet, Jakub Nowakowski,
@@ -2010,19 +2343,30 @@ In \emph{Proceedings of the 37th ACM SIGMOD-SIGACT-SIGAI Symposium on Principles
 of Database Systems (PODS)}, 253--266, 2018.
 \doi{10.1145/3196959.3196970}. Full text, \arxiv{1707.05945}.
 
+\bibitem{KS}
+Dietrich Kuske and Nicole Schweikardt.
+Gaifman normal forms for counting extensions of first-order logic.
+In \emph{ICALP 2018}, LIPIcs 107, 133:1--133:14, 2018.
+\doi{10.4230/LIPIcs.ICALP.2018.133}.
+
+\bibitem{Mock}
+Daniel Mock.
+First-order logic with counting: EF-games and model-checking on monadically stable classes.
+Joint work with Peter Rossmanith.
+\href{https://highlights-conference.org/2024/program}{\emph{Highlights 2024}, talk abstract}, 2024.
+
 \bibitem{NOS}
 Jaroslav Ne\v{s}et\v{r}il, Patrice Ossona de Mendez and Sebastian Siebertz.
 Modulo-counting first-order logic on bounded expansion classes.
 \emph{Discrete Mathematics} 347(8), article 113700, 2024.
-\doi{10.1016/j.disc.2023.113700}.
+\doi{10.1016/j.disc.2023.113700}. Full text, \arxiv{2211.03704v2}.
 
 \bibitem{PWmod}
 Qian Peng and Peiwei Wu.
 Advice-Free Model Checking for First-Order Logic with Modular Counting on
 Nowhere Dense and Monadically Stable Classes.
 Preprint, December 2026.
-\href{https://github.com/zxcipo753/advice-free-fo-mod-model-checking-nowhere-dense-monadically-stable}{GitHub repository},
-\href{https://github.com/zxcipo753/advice-free-fo-mod-model-checking-nowhere-dense-monadically-stable/commit/1de8c65a4d8f752d8c113d22328f27dca500357b}{commit \texttt{1de8c65}}.
+\doi{10.5281/zenodo.25805844}.
 
 \bibitem{PWdense}
 Qian Peng and Peiwei Wu.
@@ -2034,8 +2378,7 @@ Qian Peng and Peiwei Wu.
 First-Order Model Checking, Counting, and Constant-Delay Enumeration on
 Monadically NIP Graphs in Near-Quadratic Time.
 Preprint, December 2026.
-\href{https://github.com/zxcipo753/near-quadratic-fo-counting-enumeration-monadically-nip-graphs}{GitHub repository},
-\href{https://github.com/zxcipo753/near-quadratic-fo-counting-enumeration-monadically-nip-graphs/commit/57d19694e118c964ecd22b9e4f132e1376bd5b97}{commit \texttt{57d1969}}.
+\doi{10.5281/zenodo.25804585}.
 
 \bibitem{SSV}
 Nicole Schweikardt, Luc Segoufin and Alexandre Vigny.

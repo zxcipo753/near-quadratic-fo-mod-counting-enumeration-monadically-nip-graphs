@@ -253,6 +253,51 @@ def check_default(g, P):
                     check("five steps", all(y in reached for y in Y if x != y and D[x][y] == bit and g[x][y] != bit))
 
 
+def packed_counts(columns, n, width):
+    """Sum bit planes of equally packed columns, then unpack each row."""
+    r = len(columns)
+    leaves = 1 << (r-1).bit_length()
+    counts = []
+    for block in range((n+width-1)//width):
+        layer = [[c[block]] for c in columns] + [[0]]*(leaves-r)
+        while len(layer) > 1:
+            parents = []
+            for left, right in zip(layer[::2], layer[1::2]):
+                planes = []
+                carry = 0
+                for a, b in zip(left, right):
+                    planes.append(a ^ b ^ carry)
+                    carry = (a & b) | ((a ^ b) & carry)
+                parents.append(planes+[carry])
+            layer = parents
+        for lane in range(width):
+            counts.append(sum(((plane >> lane) & 1) << j
+                              for j, plane in enumerate(layer[0])))
+    assert not any(counts[n:])
+    return counts[:n]
+
+
+def test_packing():
+    sample = Random(368)
+    for n in (1, 2, 3, 5, 8, 13, 31, 32, 47, 65, 128, 129):
+        width = (n+2).bit_length()-1
+        rows = [[sample.randrange(2) for _ in range(n)] for _ in range(n)]
+        rows[0] = [1]*n
+        if n > 1:
+            rows[1] = [0]*n
+        packed = [[sum(rows[i][v] << (i-start)
+                       for i in range(start, min(start+width, n)))
+                   for start in range(0, n, width)] for v in range(n)]
+        order = list(range(n))
+        sample.shuffle(order)
+        for r in range(1, n+1):
+            child = order[:r]
+            actual = packed_counts([packed[v] for v in child], n, width)
+            check("packed row sums", actual == [sum(row[v] for v in child) for row in rows])
+            check("retained counts", [sum(row)-a for row, a in zip(rows, actual)]
+                  == [sum(row[v] for v in order[r:]) for row in rows])
+
+
 def test_structure():
     for n in range(2, 5):
         for bits in range(1 << len(pairs(n))):
@@ -655,8 +700,15 @@ class Engine:
         for _, _, m in root:
             cost = self.relax(j, m)[0]
             for a, b in self.J[j]:
-                if cost[a] < radius(t):
-                    query.update(self.active[j, t, b])
+                remaining = radius(t) - cost[a] - 1
+                if remaining < 0:
+                    continue
+                # The side list was built for the full radius. Only the
+                # unused budget can pay for the old suffix from b.
+                for beta, mu in self.active[j, t, b]:
+                    old_map = self.data[beta][2][0][2]
+                    if old_map[b] <= remaining:
+                        query.add((beta, mu))
         far = {}
         for beta, mu in query:
             groups, pieces = self.pieces[j, t, beta, mu]
@@ -1037,8 +1089,9 @@ def test_transfer():
     check("unbounded cutoff", unreachable > far_limit and clip(far_limit, far_limit) == far_limit
           and math.isinf(clip(unreachable, far_limit)))
     # An old suffix longer than the rank-zero pair cutoff. Two shortcuts are essential.
-    g = [[int(abs(i-j) == 1 and min(i, j) not in (3, 7)) for j in range(14)] for i in range(14)]
-    E = Engine(g, "two gaps", 1)
+    n = 31
+    g = [[int(abs(i-j) == 1 and min(i, j) not in (3, 7)) for j in range(n)] for i in range(n)]
+    E = Engine(g, "two gaps", 1, group_limit=4, modulus=6)
     assert E.maps[1][12][8] == 4 and E.d[1][0][12] == INF
     assert E.jump(1, E.maps[1][0], E.maps[1][12]) == 12
     assert E.jump(1, E.maps[1][0], E.maps[1][13]) == 13
@@ -1046,6 +1099,17 @@ def test_transfer():
     assert E.jump(1, E.maps[1][0], truncated) == INF
     record = E.data[E.unary[2, 1, 0]]
     check("long suffix", {E.data[u][2][-1][0] for u, _, _ in record[5][0]} == set(range(13)))
+    # Singleton colors identify the last vertex. Inspect the table itself,
+    # without calling the iterator on an index outside its promise.
+    for x in E.V:
+        prefix = E.direct(1, 1, (x,))
+        ball = {z for z in E.V if abs(z-x) <= radius(1)}
+        expected = {(E.unary[1, 0, z], E.tag[2, 1, z]) for z in ball}
+        check("candidate radius", E.candidates(prefix)[2] == expected)
+        indices = {(E.direct(2, 0, (x, z)), E.tag[2, 1, z]) for z in ball}
+        options = E.options(prefix)
+        check("option radius", set(options) == indices and
+              all(len(row) == 1 for row in options.values()))
     E.clear()
     # Connected tuples, including two repeated positions, at positive quantifier rank.
     E = Engine(matrix(3, 5), [range(3), (0, 1), (0,), ()], 5, (1, 0, 1))
@@ -1548,15 +1612,14 @@ def test_decorations():
             g = matrix(n, mask)
             edges = [(a,b) for a,b in pairs(n) if g[a][b]]
             codes = [shuffle.randrange(4) for _ in range(n)]
-            size = n
+            # The path starts at n. Its other n vertices point to the
+            # originals in input order. Only the leaves encode colors.
+            edges.extend((n+v, n+v+1) for v in range(n))
+            size = 2*n+1
             for v, bits in enumerate(codes):
+                edges.append((v, n+v+1))
                 for _ in range(3+bits):
                     edges.append((v, size))
-                    size += 1
-                u = v
-                for _ in range(v+3):
-                    edges.append((u, size))
-                    u = size
                     size += 1
             order = list(range(size))
             shuffle.shuffle(order)
@@ -1565,16 +1628,22 @@ def test_decorations():
                 nbr[order[a]].add(order[b])
                 nbr[order[b]].add(order[a])
             domain = {x for x in order if len(nbr[x]) >= 4}
+            starts = [x for x in order if len(nbr[x]) == 1 and not (nbr[x] & domain)]
+            assert len(starts) == 1
+            prev, cur = None, starts[0]
             dec = {}
-            for v in domain:
+            while True:
+                forward = nbr[cur] - domain - {prev}
+                if not forward:
+                    break
+                assert len(forward) == 1
+                prev, cur = cur, next(iter(forward))
+                v, = nbr[cur] & domain
                 color = sum(len(nbr[u]) == 1 for u in nbr[v])-3
-                starts = [u for u in nbr[v] if len(nbr[u]) == 2]
-                x, y, length = v, starts[0], 1
-                while len(nbr[y]) == 2:
-                    x, y = y, next(iter(nbr[y]-{x}))
-                    length += 1
-                dec[v] = length-3, color
-            check("decoration", dec == {order[v]:(v,codes[v]) for v in range(n)})
+                assert v not in dec
+                dec[v] = len(dec), color
+            check("decoration", domain == set(dec) and
+                  dec == {order[v]:(v,codes[v]) for v in range(n)})
             for m in (1, 2, 3):
                 for r in range(m):
                     host = {(dec[x][0], dec[y][0]) for x,y in product(domain, repeat=2)
@@ -1635,7 +1704,7 @@ def test_profiles():
 
 
 def main():
-    for suite in (test_structured, test_traces, test_structure, test_chains, test_closure, test_groups, test_profiles,
+    for suite in (test_structured, test_traces, test_structure, test_packing, test_chains, test_closure, test_groups, test_profiles,
                   test_constants,
                   test_transfer, test_modular, test_slices, test_sentences,
                   test_decorations, test_hardness):
