@@ -5,6 +5,7 @@ residues. Direct formula evaluation quantifies over the input matrix.
 The tests require only the Python standard library.
 """
 import math
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from functools import lru_cache
 from itertools import combinations, product, permutations
@@ -23,6 +24,22 @@ def check(name, ok):
     if not ok:
         raise AssertionError(name)
     checks[name] += 1
+
+
+def period(moduli):
+    result = 1
+    for m in moduli:
+        assert m > 0
+        result = result // math.gcd(result, m) * m
+    return result
+
+
+def query_moduli(formula):
+    if formula[0] == "mod":
+        yield formula[1]
+    for arg in formula[1:]:
+        if isinstance(arg, tuple):
+            yield from query_moduli(arg)
 
 
 def pairs(n):
@@ -119,15 +136,16 @@ def test_traces():
         for D in range(2*t, 65):
             prob = Fraction(comb(D, 2), D*D*comb(t, 2)) * Fraction(D-1, D)**(D-2)
             check("density constant", prob >= Fraction(1, 16*comb(t, 2)))
-    for n in range(1, 5):
-        # Exact two-step reduction expectation with t=3 and D=3.
-        x = max(3, n)
-        rows = [set(rng.sample(range(x), 3)) for _ in range(x)]
+    # Enumerate all samples exactly in the density lemma's range D >= 2t.
+    t, D = 3, 6
+    gamma = Fraction(1, 16*comb(t, 2)*2*t*t)
+    for x in (6, 7, 8):
+        rows = [set(rng.sample(range(x), D)) for _ in range(x)]
+        assert x < t*t  # Every pair is nonrich.
         val = Fraction()
-        gamma = Fraction(1, 16*3*18)
         for U in subsets(range(x)):
             e = {tuple(sorted(row.intersection(U))) for row in rows if len(row.intersection(U)) == 2}
-            val += (len(e)-3*gamma*len(U))*Fraction(2**(x-len(U)), 3**x)
+            val += (len(e)-D*gamma*len(U))*Fraction((D-1)**(x-len(U)), D**x)
         check("density expectation", val >= gamma*x)
 
 
@@ -161,7 +179,8 @@ class Sample:
             for v in minority:
                 self.h[v] += 1
         after = sum(weight(i) for i in range(n))
-        check("weight", after-before <= (-n*n*B//2 if take else n*n))
+        check("weight", 2*(after-before) <= (-n*n*B if take else 2*n*n))
+        check("weight cap", after <= n*B+len(self.cols)*n*n <= n*B+n**3)
         check("sample rate", len(self.kept)*B <= 2*len(self.cols))
         check("trace partition", self.blocks == group(range(n), lambda i: tuple(a[i] for a in self.kept)))
         for i in range(n):
@@ -213,6 +232,18 @@ def update(g, parts, column):
     return new
 
 
+def rectangle_bit(g, U, V, a, b):
+    proposals = []
+    if all(any(g[x][y] == a for x in U) for y in V):
+        proposals.append(a)
+    if all(any(g[x][y] == b for y in V) for x in U):
+        proposals.append(b)
+    if proposals:
+        return min(proposals)
+    assert a == b
+    return 1-a
+
+
 def lift_partition(g, P):
     T = sorted(min(c) for c in P)
     pi = owners(P)
@@ -223,15 +254,7 @@ def lift_partition(g, P):
             for U in group(X, lambda x: g[x][min(Y)]):
                 for V in group(Y, lambda y: g[min(X)][y]):
                     a, b = g[U[0]][min(Y)], g[min(X)][V[0]]
-                    if a == b:
-                        z = a if any(g[x][y] == a for x in U for y in V) else 1-a
-                    else:
-                        choices = []
-                        if all(any(g[x][y] == a for x in U) for y in V):
-                            choices.append(a)
-                        if all(any(g[x][y] == b for y in V) for x in U):
-                            choices.append(b)
-                        z = min(choices)
+                    z = rectangle_bit(g, U, V, a, b)
                     for x in U:
                         for y in V:
                             D[x][y] = z
@@ -247,10 +270,10 @@ def check_default(g, P):
             for bit in (0, 1):
                 for x in X:
                     reached = {x}
-                    for step in range(5):
+                    for step in range(3):
                         target = Y if step % 2 == 0 else X
                         reached = {v for v in target if any(g[u][v] == bit for u in reached)}
-                    check("five steps", all(y in reached for y in Y if x != y and D[x][y] == bit and g[x][y] != bit))
+                    check("three steps", all(y in reached for y in Y if x != y and D[x][y] == bit and g[x][y] != bit))
 
 
 def packed_counts(columns, n, width):
@@ -298,12 +321,38 @@ def test_packing():
                   == [sum(row[v] for v in order[r:]) for row in rows])
 
 
-def test_structure():
-    for n in range(2, 5):
+def test_defaults():
+    for n in range(1, 6):
         for bits in range(1 << len(pairs(n))):
             g = matrix(n, bits)
             for P in partitions(tuple(range(n))):
                 check_default(g, P)
+                checks["graph partitions"] += 1
+    assert checks["graph partitions"] == 54253
+    X, Y = (0, 1, 2), (3, 4, 5)
+    for mask in range(1 << 9):
+        g = matrix(6, 0)
+        for k, (x, y) in enumerate(product(X, Y)):
+            g[x][y] = g[y][x] = (mask >> k) & 1
+        check_default(g, (X, Y))
+        checks["binary rectangles"] += 1
+    assert checks["binary rectangles"] == 512
+    # The former equal-bit rule chose one despite a distance of five.
+    g = matrix(6, 0)
+    for x, y in ((1, 3), (2, 3), (0, 4), (0, 5), (1, 4)):
+        g[x][y] = g[y][x] = 1
+    check("changed default", dist(g)[2][5] == 5 and lift_partition(g, (X, Y))[1][2][5] == 0)
+    g = matrix(6, 0)
+    g[1][4] = g[4][1] = 1
+    _, D = lift_partition(g, (X, Y))
+    flipped = [[int((x in X) != (y in X) and not g[x][y]) for x in range(6)] for y in range(6)]
+    check("sharp default", D[1][4] == 0 and dist(flipped)[1][4] == 3)
+
+
+def test_structure():
+    for n in range(2, 5):
+        for bits in range(1 << len(pairs(n))):
+            g = matrix(n, bits)
             for S in subsets(range(n)):
                 old = levels(g, set(S), 3)
                 for v in set(range(n))-set(S):
@@ -423,17 +472,20 @@ def propagate(n, joins, labels, limit):
 
 class Engine:
     """Direct semantics and an independent table algorithm on the same stages."""
-    def __init__(self, g, cuts, h, marks=None, group_limit=None, modulus=12):
+    def __init__(self, g, cuts, h, marks=None, modulus=1, through=None):
         assert modulus >= 1
         self.mod = modulus
         self.masses = {}
         self.g, self.n, self.h = g, len(g), h
         self.V = range(self.n)
         self.marks = tuple(marks) if marks is not None else (0,)*self.n
-        self.M = group_limit or (h+1)
+        self.M = h+1
+        # Isolated histogram tests need only the bottom levels of the budget.
+        through = h if through is None else through
+        assert 0 <= through <= h
         self.cap = cutoff(h)
         self.cache = []
-        for method in ('relax', 'jump', 'advance', 'candidates'):
+        for method in ('jump', 'advance', 'candidates'):
             fn = lru_cache(None)(getattr(self, method))
             setattr(self, method, fn)
             self.cache.append(fn)
@@ -462,7 +514,7 @@ class Engine:
         self.q.append((tuple(self.V),))
         self.default.append(zero)
         self.co = [owners(P) for P in self.q]
-        self.J, self.old_min, self.parents = [], [], []
+        self.J, self.updates, self.parents = [], [], []
         self.A, self.R, self.d, self.maps, self.short = [], [], [], [], []
         self.R.append(zero)
         rects = []
@@ -482,8 +534,6 @@ class Engine:
                 check("rectangular update", all(self.R[i][x][y] ==
                     int(i == self.s or any(g[x][y] != self.default[k][x][y] for k in range(i+1)))
                     for x, y in pairs(self.n)))
-                self.old_min.append(tuple(tuple(min(self.maps[j][v][c] for v in X)
-                    for c in range(len(self.q[j]))) for X in self.q[j]))
             self.d.append(dist(self.R[i]))
             self.A.append(tuple(rects))
             z = propagate(self.n, rects, self.co[i], self.cap)
@@ -492,11 +542,22 @@ class Engine:
                 for x in self.V for c, X in enumerate(self.q[i])))
             self.maps.append(m)
             if i:
-                for x in self.V:
-                    a, b = self.relax(i-1, self.maps[i-1][x])
-                    check("relax", b == m[x] and all(a[c] ==
-                        clip(min(self.d[i][x][w] for w in X), self.cap) for c, X in enumerate(self.q[i-1])))
-                M = self.maps[i-1]
+                M = self.maps[j]
+                reached = propagate(self.n, rects, self.co[j], self.cap)
+                updates = {}
+                for x, key in enumerate(M):
+                    prefix = tuple(reached[x].get(c, INF) for c in range(len(self.q[j])))
+                    by_parent = [INF]*len(self.q[i])
+                    for c, parent in enumerate(parents):
+                        by_parent[parent] = min(by_parent[parent], prefix[c])
+                    check("propagated prefix", tuple(by_parent) == m[x] and all(prefix[c] ==
+                          clip(min(self.d[i][x][w] for w in X), self.cap)
+                          for c, X in enumerate(self.q[j])))
+                    value = prefix, tuple(by_parent)
+                    if key in updates:
+                        check("repeated map", updates[key] == value)
+                    updates[key] = value
+                self.updates.append(updates)
                 mm = propagate(self.n, rects, M, self.cap)
                 table = {}
                 for ls in mm:
@@ -505,6 +566,11 @@ class Engine:
                         if key not in table:
                             table[key] = self.jump(i-1, u, v)
                 self.short.append(table)
+                for x, y in product(self.V, repeat=2):
+                    expected = min((min(self.d[i][x][v] for v in self.q[j][a]) + 1
+                                    + min(self.d[j][w][y] for w in self.q[j][b])
+                                    for a, b in self.J[j]), default=INF)
+                    check("last join", table.get((M[x], M[y]), INF) == clip(expected, self.cap))
             check("pair oracle", all(self.pair(i, x, y) == clip(self.d[i][x][y], self.cap)
                                      for x in self.V for y in self.V))
         self.ids, self.data = {}, []
@@ -514,7 +580,7 @@ class Engine:
             fn = lru_cache(None)(getattr(self, method))
             setattr(self, method, fn)
             self.cache.append(fn)
-        for t in range(h+1):
+        for t in range(through+1):
             if t:
                 self.group(t)
             for i in range(self.s+1):
@@ -524,7 +590,14 @@ class Engine:
                     else:
                         self.unary[i, t, x] = self.lift(self.unary[i-1, t, x])
                     check("singleton lift", self.unary[i, t, x] == self.direct(i, t, (x,)))
-        self.access, self.totals = {}, {}
+        self.access, self.totals, self.local, self.retained = {}, {}, {}, {}
+        if isinstance(cuts, list) and not cuts[-1]:
+            # The terminal color is appended before taking the maximum.
+            Rmax = 4*(self.M+1)*self.cap
+            widths = [max(len({self.co[i-1][y] for y in self.V if self.d[i][x][y] <= Rmax})
+                          for x in self.V) for i in range(1, self.s+1)]
+            check("terminal width", widths[-1] == len(self.q[self.s-1]) <= 2
+                  and max(widths) >= widths[-1])
 
     def clear(self):
         for fn in self.cache:
@@ -532,23 +605,8 @@ class Engine:
         self.ids.clear()
         self.data.clear()
 
-    def relax(self, j, m):
-        a = list(m)
-        for _ in range(min(self.cap, self.n)):
-            b = a.copy()
-            for u, v in self.J[j]:
-                for c, d in enumerate(self.old_min[j][v]):
-                    b[c] = min(b[c], clip(a[u]+1+d, self.cap))
-            if b == a:
-                break
-            a = b
-        new = [INF]*len(self.q[j+1])
-        for c, k in enumerate(self.parents[j]):
-            new[k] = min(new[k], a[c])
-        return tuple(a), tuple(new)
-
     def jump(self, j, m, n):
-        after = self.relax(j, m)[0]
+        after = self.updates[j][m][0]
         return clip(min([INF]+[after[u]+1+n[v] for u, v in self.J[j]]), self.cap)
 
     def pair(self, i, x, y):
@@ -591,6 +649,7 @@ class Engine:
                 self.pieces[j, t, beta, mu] = (groups, pieces)
                 self.masses[j, t, beta, mu] = len(vs) % self.mod
             labels = [(self.unary[j, t-1, z], self.tag[j+1, t, z]) for z in self.V]
+            check("tag alphabet", len({self.tag[j, t, v] for v in self.V}) <= (self.M+1)**(self.s-j))
             visible = propagate(self.n, self.A[j], labels, radius(t))
             for _, v in self.J[j]:
                 self.active[j, t, v] = {key for y in self.q[j][v] for key in visible[y]}
@@ -667,11 +726,13 @@ class Engine:
         for I, b in tail:
             indices = indices+I
             a = self.combine(a, b)
-        return self.project(a, tuple(indices.index(i) for i in range(len(indices))))
+        record = self.project(a, tuple(indices.index(i) for i in range(len(indices))))
+        check_product_size(self, key, record)
+        return record
 
     def advance(self, rec):
         j, t, root, D, _, _ = self.data[rec]
-        unary = [(self.parents[j][c], m, self.relax(j, U)[1]) for c, m, U in root]
+        unary = [(self.parents[j][c], m, self.updates[j][U][1]) for c, m, U in root]
         P = []
         for a, (x, _, U) in enumerate(root):
             row = []
@@ -698,7 +759,7 @@ class Engine:
                 near.add((u, tag))
         query = set(seen)
         for _, _, m in root:
-            cost = self.relax(j, m)[0]
+            cost = self.updates[j][m][0]
             for a, b in self.J[j]:
                 remaining = radius(t) - cost[a] - 1
                 if remaining < 0:
@@ -797,6 +858,23 @@ class Engine:
                 result.add(self.project(r, order))
         return result
 
+    def correct(self, keys, count):
+        # count(I, record) takes its position restrictions from I.
+        weights = {k: math.prod(count(I, r) for I, r in k) for k in keys}
+        for key in sorted(keys, key=len):
+            w = weights[key]
+            check("nonnegative", w >= 0)
+            if not w:
+                continue
+            for pieces in product(*(tuple(partitions(I)) for I, _ in key)):
+                pi = tuple(sorted(sum(pieces, ())))
+                if len(pi) > len(key):
+                    fine = tuple((I, self.project(keys[key], I)) for I in pi)
+                    if fine in keys:
+                        weights[fine] -= w
+                        checks["proper subtraction"] += 1
+        return weights
+
     def tables(self, t, p):
         assert t+p-1 <= self.h
         for m in range(1, p+1):
@@ -808,42 +886,32 @@ class Engine:
             extracted = {(start, m): self.extract(start, m, t) for start in set(a) for m in range(1, p+1)}
             for m in range(1, p+1):
                 keys = {}
-                for ls in local:
+                for vertex, ls in enumerate(local):
+                    here = self.local[i, t, m, vertex] = set()
                     avail = {r: set().union(*(extracted[b, r] for b in ls)) for r in range(1, m+1)}
                     for pi in partitions(tuple(range(m))):
                         for blocks in product(*(avail[len(I)] for I in pi)):
                             key = tuple(zip(pi, blocks))
                             if key in keys:
+                                here.add(key)
                                 continue
                             P = self.product_key(key)
                             D = self.advance(P)[1]
                             if len(comps(m, lambda x, y: D[x][y][0] < INF)) == 1:
                                 keys[key] = P
-                potentials = Counter()
-                for key in keys:
-                    value = 1
-                    for I, record in key:
-                        value *= self.totals[j, t, len(I)][record]
-                    assert value
-                    potentials[key] = value
+                                here.add(key)
+                self.retained[i, t, m] = keys
+                assert all(self.totals[j, t, len(I)][r] > 0 for key in keys for I, r in key)
+                potentials = self.correct(keys, lambda I, r: self.totals[j, t, len(I)][r])
                 answer = Counter()
-                for key in sorted(keys, key=len):
-                    P = keys[key]
-                    w = potentials[key]
-                    check("nonnegative", w >= 0)
+                for key, w in potentials.items():
                     if w == 0:
                         checks["ghost removed"] += 1
                         continue
+                    P = keys[key]
                     new = self.lift(P)
                     self.access[i, t, key] = (P, new)
                     answer[new] += w
-                    for pieces in product(*(tuple(partitions(I)) for I, _ in key)):
-                        pi = tuple(sorted(sum(pieces, ())))
-                        if len(pi) > len(key):
-                            refined = tuple((I, self.project(P, I)) for I in pi)
-                            if refined in keys:
-                                potentials[refined] -= w
-                                checks["proper subtraction"] += 1
                 self.totals[i, t, m] = answer
                 brute, oldkeys = Counter(), Counter()
                 for x in product(self.V, repeat=m):
@@ -857,6 +925,47 @@ class Engine:
                 check("signed counts", brute == answer and dict(oldkeys) == {k: v for k, v in potentials.items() if v})
                 if i == self.s:
                     assert sum(answer.values()) == self.n**m
+
+    def weighted(self, t, allowed, interval=None):
+        """All inherited subsets. Use the local key list whenever there is a pin."""
+        result = {}
+        for i in range(self.s+1):
+            for S in subsets(range(len(allowed))):
+                if not S:
+                    continue
+                m = len(S)
+                pin = next((next(iter(allowed[k])) for k in S if len(allowed[k]) == 1), None)
+                answer = Counter()
+                if not i:
+                    for x in self.V if pin is None else (pin,):
+                        if all(x in allowed[k] for k in S):
+                            answer[self.base(t, (x,)*m)] += 1
+                else:
+                    keys = self.retained[i, t, m]
+                    if pin is not None:
+                        keys = {k: keys[k] for k in self.local[i, t, m, pin]}
+                    weights = self.correct(keys, lambda I, r:
+                                           result[i-1, tuple(S[l] for l in I)][r])
+                    for key, w in weights.items():
+                        if w:
+                            answer[self.access[i, t, key][1]] += w
+                expected = Counter(self.direct(i, t, x) for x in product(*(allowed[k] for k in S))
+                                   if len(comps(m, lambda a, b: self.d[i][x[a]][x[b]] <= cutoff(t))) == 1)
+                check("weighted components", answer == expected)
+                if pin is not None:
+                    checks["local pin"] += 1
+                elif interval is not None and interval[0] in S:
+                    pos, lo, hi, index = interval
+                    counts = Counter()
+                    for r in self.totals[i, t, m]:
+                        vertices, sums = index.get((i, m, S.index(pos), r), ([], [0]))
+                        count = sums[bisect_right(vertices, hi)] - sums[bisect_left(vertices, lo)]
+                        if count:
+                            counts[r] = count
+                    check("interval factor", counts == answer)
+                    answer = counts
+                result[i, S] = answer
+        return result
 
     def read(self, i, t, x):
         if not i:
@@ -876,10 +985,13 @@ class Engine:
             u = self.combine(lower, beta)
             for label in indices:
                 table[self.lift(u), mu].append(("far", u, (label,)+mu, beta))
+        size = sum(len(row) for row in table.values())
+        check("option bound", size <= sum(map(len, self.data[P][5])) + (self.M+1)*len(self.candidates(P)[2]))
         return table
 
     def listing(self, i, t, x, T, mu):
         # The calls to direct and brute checks are instrumentation only.
+        assert x and t >= 1 and len(x)+t <= self.M
         wanted = {z for z in self.V if self.direct(i, t-1, x+(z,)) == T and self.tag[i, t, z] == mu}
         check("valid call", len(self.components(self.direct(i, t, x))) == 1 and
               all(min(self.d[i][w][z] for w in x) <= radius(t) for z in wanted))
@@ -917,7 +1029,10 @@ class Engine:
                 I = next(C for C in self.components(P) if k in C)
                 if len(I) < len(x):
                     checks["dropped coordinate"] += 1
-                block = self.listing(j, t, tuple(x[v] for v in I), self.project(u, I+(len(x),)), nu)
+                projected = self.project(u, I+(len(x),))
+                block = self.listing(j, t, tuple(x[v] for v in I), projected, nu)
+                check("projected request", set(block) == {z for z in self.V
+                      if self.direct(j, t-1, x+(z,)) == u and self.tag[j, t, z] == nu})
             check("nonempty option", bool(block))
             emitted.extend(block)
         check("iterator bijection", len(emitted) == len(wanted) and set(emitted) == wanted)
@@ -945,6 +1060,8 @@ class Engine:
         return any(self.formula(child, args[0]) for child, _, _ in ext[0])
 
     def query(self, q, p, phi):
+        check("query parameters", q == formula_rank(phi) and self.M == p+q
+              and self.mod == period(query_moduli(phi)))
         def brute(x, f):
             k, *a = f
             if k == 'edge':
@@ -996,6 +1113,8 @@ class Engine:
 
 
 def test_structured():
+    star = matrix(3, 3)
+    check("star degrees", sum(map(sum, star)) == 4 and sum(sum(row) % 2 == 0 for row in star) == 1)
     # Limits on the proposed hardness gadgets, and a direct nested modular test.
     for n in range(1, 8):
         word = range(2*n)
@@ -1046,15 +1165,18 @@ def test_transfer():
         for mask in range(1 << len(pairs(n))):
             g = matrix(n, mask)
             basic = (n == 4 and mask not in {0, 19, 41, 54, 63})
-            p = 2 if basic else 3
-            h = 2 if basic else 4
-            E = Engine(g, [range(n), [0], []], h, [int(x == 1) for x in range(n)])
-            E.tables(0, p)
-            E.tables(1, p-1)
+            marks = tuple(int(x == 1) for x in range(n))
+            E = Engine(g, [range(n), [0], []], 1, marks)
+            E.tables(0, 2)
+            E.tables(1, 1)
             E.query(0, 2, ('eq', 0, 0))
             E.query(0, 2, ('edge', 0, 1))
             E.query(0, 2, ('and', ('eq', 0, 1), ('not', ('mark', 0))))
             if not basic:
+                E.clear()
+                E = Engine(g, [range(n), [0], []], 2, marks)
+                E.tables(0, 3)
+                E.tables(1, 2)
                 E.tables(2, 1)
                 E.query(0, 3, ('not', ('eq', 0, 2)))
                 E.query(0, 3, ('and', ('edge', 0, 1), ('edge', 1, 2), ('not', ('edge', 0, 2))))
@@ -1067,7 +1189,7 @@ def test_transfer():
     for n, g in [(4, matrix(4, 41)), (5, matrix(5, 0)), (6, matrix(6, 0)),
                  (6, [[int((i < 3 <= j and i <= j-3) or (j < 3 <= i and j <= i-3))
                        for j in range(6)] for i in range(6)])]:
-        E = Engine(g, None, 2, group_limit=3)
+        E = Engine(g, None, 1)
         E.tables(0, 2)
         E.tables(1, 1)
         E.query(0, 2, ('eq', 1, 1))
@@ -1091,7 +1213,7 @@ def test_transfer():
     # An old suffix longer than the rank-zero pair cutoff. Two shortcuts are essential.
     n = 31
     g = [[int(abs(i-j) == 1 and min(i, j) not in (3, 7)) for j in range(n)] for i in range(n)]
-    E = Engine(g, "two gaps", 1, group_limit=4, modulus=6)
+    E = Engine(g, "two gaps", 1, modulus=6)
     assert E.maps[1][12][8] == 4 and E.d[1][0][12] == INF
     assert E.jump(1, E.maps[1][0], E.maps[1][12]) == 12
     assert E.jump(1, E.maps[1][0], E.maps[1][13]) == 13
@@ -1101,18 +1223,21 @@ def test_transfer():
     check("long suffix", {E.data[u][2][-1][0] for u, _, _ in record[5][0]} == set(range(13)))
     # Singleton colors identify the last vertex. Inspect the table itself,
     # without calling the iterator on an index outside its promise.
+    in_range = 0
     for x in E.V:
         prefix = E.direct(1, 1, (x,))
         ball = {z for z in E.V if abs(z-x) <= radius(1)}
         expected = {(E.unary[1, 0, z], E.tag[2, 1, z]) for z in ball}
+        in_range += len(expected)
         check("candidate radius", E.candidates(prefix)[2] == expected)
         indices = {(E.direct(2, 0, (x, z)), E.tag[2, 1, z]) for z in ball}
         options = E.options(prefix)
         check("option radius", set(options) == indices and
               all(len(row) == 1 for row in options.values()))
+    check("ordered ball pairs", in_range == n*(2*12+1)-12*13 == 619)
     E.clear()
     # Connected tuples, including two repeated positions, at positive quantifier rank.
-    E = Engine(matrix(3, 5), [range(3), (0, 1), (0,), ()], 5, (1, 0, 1))
+    E = Engine(matrix(3, 5), [range(3), (0, 1), (0,), ()], 3, (1, 0, 1))
     E.tables(1, 3)
     E.tables(2, 2)
     E.tables(3, 1)
@@ -1131,6 +1256,7 @@ def closure(g, A, C, r):
     assert not set(A).intersection(B)
     Xs = group(A, lambda x: tuple(g[x][y] for y in B))
     Ys = group(B, lambda y: tuple(g[x][y] for x in A))
+    check("opposite traces", len(Xs) <= 2**len(Ys))
     tests = {c[0] for c in Xs+Ys}
     for X in Xs:
         for Y in Xs+(tuple(y for y in V if y not in B),):
@@ -1138,6 +1264,7 @@ def closure(g, A, C, r):
             covering += [S for S in subsets(X) if all(any(not g[x][y] for x in S) for y in Y)]
             tests.update(min(covering, key=len))
     P = owners(part(g, tests))
+    check("atomic parts", len(set(P.values())) <= 3**len(tests))
     for X in Xs:
         for Y in Xs+(tuple(y for y in V if y not in B),):
             left = [v for v in V if P[v] in {P[x] for x in X} and all(not g[v][y] for y in Y)]
@@ -1187,6 +1314,11 @@ def test_closure():
                 bit = lambda i, j: i == j or (earlier and i < j)
                 check("cleaned lines", all((bit(i, j) and (not earlier or not bit(i+1, j))) ==
                                             (i == j) for i in range(m-1) for j in range(m-1)))
+    for s, t in product(range(4), range(1, 6)):
+        types = list(product(range(3), repeat=s))
+        bins = list(product((0, 1), types, types))
+        h = 2*t*9**s
+        check("grid thinning", len(bins)*t == h and (2**h+1) >> h == 1)
     for k in range(1, 6):
         # Sample inequality used in the VC argument at an explicit cutoff.
         m = 512*k*k
@@ -1195,6 +1327,8 @@ def test_closure():
 
 def test_groups():
     # Long paths test the exact 2d, 3d, 5d, 6d boundaries and visibility.
+    d = cutoff(0)
+    check("piece example", (2*d, 3*d, 5*d, cutoff(1)) == (4, 6, 10, 24))
     for n in (5, 18, 32):
         for d in (1, 2, 3):
             V = list(range(n))
@@ -1264,75 +1398,158 @@ def test_hardness():
             cycle += [L[1] for L in reversed(layers[1:-1])]
             check("crossing cycle", len(set(cycle)) == 4*(r+1) and
                   all(edge(u, v) for u, v in zip(cycle, cycle[1:]+cycle[:1])))
-    for n in range(2, 65):
-        for g in (1, 2, 4, 8):
-            for b in (2, 3, 7):
-                if n >= 8*b*g:
-                    check("shrink", 1+Fraction(n, 4*b) <= Fraction(n, b)*(1-Fraction(1, 4*b)))
-        for a in range(1, 5):
-            check("radius slack", 5*cutoff(a-1) <= radius(a) and 2*cutoff(a-1) < cutoff(a))
-    for c, e in product(range(1, 12), repeat=2):
-        l = 4*c*e+1
-        check("budget arithmetic", Fraction(5, 4) + Fraction(c*e, l) + Fraction(e, 8*(e+1)) +
-              Fraction(1, 8) < 2)
+
+
+def radix_bits(N, tau):
+    return max(1, ((N**tau.numerator).bit_length()-1)//tau.denominator)
+
+
+def floor_power(N, exponent):
+    a, b = exponent.numerator, exponent.denominator
+    target = N**a
+    lo, hi = 0, target+1
+    while hi-lo > 1:
+        mid = (hi+lo)//2
+        if mid**b <= target:
+            lo = mid
+        else:
+            hi = mid
+    assert lo**b <= target < (lo+1)**b
+    return lo
+
+
+def test_budget():
+    for b in (2, 3, 7, 12):
+        B, threshold = 32*b**3, 8*b*b
+        check("shrink coefficient", Fraction(2*b+2*b*b, B) + Fraction(b, threshold) <= Fraction(1, 4*b))
+        for n in (8*b*b, 8*b*b+1, 32*b*b):
+            check("shrink", Fraction(4*b+n, 4*b-1) <= Fraction(n, b))
+    for M in range(1, 8):
+        h = M-1
+        Rmax = 4*(M+1)*cutoff(h)
+        H = 3*Rmax+1
+        for N in (4, H-1, H, H+1):
+            cap = N+1
+            r = 1
+            for _ in range(h):
+                r = min(cap, 6*min(cap, 2*r))
+            large = min(cap, 4*(M+1)*min(cap, 2*r))
+            check("saturated H", min(cap, 3*large+1) == min(cap, H))
+        for t in range(h+1):
+            p_t = min(M, M-t)
+            check("local budget", t+p_t-1 <= h and (2*p_t-1)*cutoff(t) <= Rmax//2
+                  and p_t*cutoff(t) <= Rmax//4 and (h+1)*cutoff(h) <= Rmax//2)
+            if t:
+                d = cutoff(t-1)
+                check("radius slack", 5*d <= radius(t) == 6*d and
+                      cutoff(t)-radius(t) >= d and 3*d <= cutoff(t) == 12*d <= cutoff(h))
+                check("reduced radius", 5*d == d+4*d == 3*d+2*d and 10*d-5*d >= d)
+    for eps in (Fraction(1, 32), Fraction(1, 4), Fraction(1), Fraction(3)):
+        tau = min(Fraction(1, 8), eps/4)
+        check("index exponents", 0 < tau < min(Fraction(1, 4), eps/3) and 2*tau < eps)
+    for tau in (Fraction(1, 4), Fraction(1, 8), Fraction(2, 11)):
+        for c, e in product(range(1, 12), repeat=2):
+            ell = int(4*c*e/tau)+1
+            eta = tau/(4*(e+1))
+            delta = e*(Fraction(c, ell)+eta)
+            check("budget arithmetic", Fraction(c*e, ell) < tau/4 and delta < tau/2 and
+                  1+tau+delta+tau/4 < 1+2*tau <= Fraction(3, 2))
+        for N in (4, 17, 129, 1025, 2**24-1, 2**24, 2**24+1):
+            D = 1 << radix_bits(N, tau)
+            cutoff_list = floor_power(N, tau)
+            B = floor_power(N, 1+2*tau)
+            check("radix and meter", D == 1 << max(1, cutoff_list.bit_length()-1)
+                  and N*cutoff_list**2 <= B <= N*N)
+    for N in range(4, 128):
+        for ell in range(1, N.bit_length()):
+            b = max(2, floor_power(N-1, Fraction(1, ell))+1)
+            check("chain length", (b-1)**ell < N <= b**ell and N-2 < b**ell)
+
+
+def test_tabulation():
+    from operator import and_, or_, xor
+    for w in range(1, 8):
+        D = 2**w
+        half = [a for a in range(D//2) for _ in (0, 1)]
+        bit = [i for _ in range(D//2) for i in (0, 1)]
+        for op in (and_, or_, xor):
+            table = [[None]*D for _ in range(D)]
+            table[0][0] = 0
+            for x, y in product(range(D), repeat=2):
+                if x or y:
+                    prev = table[half[x]][half[y]]
+                    table[x][y] = prev+prev+op(bit[x], bit[y])
+                check("plane table", table[x][y] == op(x, y))
+        for x in range(D):
+            digits, val = [], x
+            for _ in range(w):
+                digits.append(bit[val])
+                val = half[val]
+            check("bit table", digits == [(x >> i) & 1 for i in range(w)])
 
 
 def shrink_once(g, A, H, b):
+    """The chain abandons its trial if this one attempt returns None."""
     n = len(g)
-    attempt = 1
-    while attempt < 2*n:
-        if len(A) < 8*b*attempt:
-            if len(part(g, A)) <= 8*b*attempt*attempt:
-                return set()
-        else:
-            obj = Sample(n, 32*b*attempt*attempt)
-            sample = set()
-            anchors = {0}
-            added = set()
-            S = {0}
-            feed = set()
-            while len(S)*b <= len(A):
-                R = levels(g, A|S, H)[-1]
-                reps = {min(u) for u in R}
-                assert feed <= reps
-                for c in sorted(reps-feed):
-                    feed.add(c)
-                    if obj.push(tuple(g[c])):
-                        sample.add(c)
-                        for block in obj.blocks:
-                            if anchors.isdisjoint(block):
-                                anchors.add(block[0])
-                        assert len(anchors) == len(obj.blocks)
-                if not (sample | anchors) <= S:
-                    S.update(sample | anchors)
-                    continue
-                mixed = [v for v in range(n) if sum(len({g[v][x] for x in U}) == 2 for U in R) > 8*b*attempt]
-                if not mixed:
-                    Q = part(g, S)
-                    pi = owners(Q)
-                    # Determine the directed discrepancies by actual row scans.
-                    s = [next(iter(anchors.intersection(next(set(k) for k in obj.blocks if C[0] in k))))
-                         for C in Q]
-                    mismatch = max(sum(any(g[v][y] != g[s[pi[v]]][y] for y in X) for X in R)
-                                   for v in range(n))
-                    Y = [[min(U) for U in R if min(U) in C] for C in Q]
-                    majority = [[int(2*sum(g[x][y] for x in U for y in V) > len(U)*len(V))
-                                 for V in Y] for U in Y]
-                    F = [[int(x != y and g[x][y] != majority[pi[x]][pi[y]]) for y in range(n)] for x in range(n)]
-                    actual = max(sum(any(F[v][x] for x in U) for U in R) for v in range(n))
-                    check("landmark mismatch", actual <= 3*mismatch)
-                    D = dist(F)
-                    check("damper", all(sum(any(D[x][y] <= H for y in U) for U in part(g, A)) <=
-                                   (1+3*mismatch)**H for x in range(n)))
-                    checks["mixed additions"] += len(added)
-                    return S
-                u = mixed[0]
-                assert u not in S
-                check("mix progress", len(levels(g, A|S|{u}, H)[-1])-len(R) > 8*b*attempt)
-                added.add(u)
-                S.add(u)
-        attempt *= 2
-    raise AssertionError("unreachable trial failure")
+    assert 2 <= b <= n+2 and A
+    if len(A) < 8*b**2:
+        return set() if len(part(g, A)) <= 8*b**3 else None
+    obj = Sample(n, 32*b**3)
+    sample = set()
+    anchors = {0}
+    added = set()
+    S = {0}
+    feed = set()
+    while len(S)*b <= len(A):
+        R = levels(g, A|S, H)[-1]
+        reps = {min(u) for u in R}
+        assert feed <= reps
+        for c in sorted(reps-feed):
+            feed.add(c)
+            if obj.push(tuple(g[c])):
+                sample.add(c)
+                for block in obj.blocks:
+                    if anchors.isdisjoint(block):
+                        anchors.add(block[0])
+                assert len(anchors) == len(obj.blocks)
+        if not (sample | anchors) <= S:
+            S.update(sample | anchors)
+            continue
+        mixed = [v for v in range(n) if sum(len({g[v][x] for x in U}) == 2 for U in R) > 8*b**2]
+        if not mixed:
+            Q = part(g, S)
+            pi = owners(Q)
+            # Determine the directed discrepancies by actual row scans.
+            s = [next(iter(anchors.intersection(next(set(k) for k in obj.blocks if C[0] in k))))
+                 for C in Q]
+            mismatch = max(sum(any(g[v][y] != g[s[pi[v]]][y] for y in X) for X in R)
+                           for v in range(n))
+            Y = [[min(U) for U in R if min(U) in C] for C in Q]
+            majority = [[int(2*sum(g[x][y] for x in U for y in V) > len(U)*len(V))
+                         for V in Y] for U in Y]
+            F = [[int(x != y and g[x][y] != majority[pi[x]][pi[y]]) for y in range(n)] for x in range(n)]
+            actual = max(sum(any(F[v][x] for x in U) for U in R) for v in range(n))
+            check("landmark mismatch", actual <= 3*mismatch)
+            D = dist(F)
+            check("damper", all(sum(any(D[x][y] <= H for y in U) for U in part(g, A)) <=
+                           (1+3*mismatch)**H for x in range(n)))
+            checks["mixed additions"] += len(added)
+            return S
+        u = mixed[0]
+        assert u not in S
+        check("mix progress", len(levels(g, A|S|{u}, H)[-1])-len(R) > 8*b**2)
+        added.add(u)
+        S.add(u)
+    return None
+
+
+def shrink_standalone(g, A, H, b):
+    while True:
+        S = shrink_once(g, A, H, b)
+        if S is not None:
+            return S
+        assert b < len(g)
+        b = min(2*b, len(g)+2)
 
 
 def test_chains():
@@ -1350,6 +1567,7 @@ def test_chains():
             seq = [set(range(n))]
             while seq[-1]:
                 S = shrink_once(g, seq[-1], 2, 2)
+                assert S is not None
                 check("halving", len(S)*2 <= len(seq[-1]))
                 seq.append(S)
             Q = [lift_partition(g, part(g, set().union(*seq[i:])))[0] for i in range(len(seq))]
@@ -1357,17 +1575,26 @@ def test_chains():
                 idx = owners(coarser)
                 check("nested colors", all(len({idx[v] for v in block}) == 1 for block in finer))
     # Force a mixed row to split many cells with the literal thresholds.
-    n = 58
-    g = [[0]*n for _ in range(n)]
-    for v in range(18):
-        for w in (18+v, 36+v):
-            g[v][w] = g[w][v] = 1
-        g[56][18+v] = g[18+v][56] = 1
-    S = shrink_once(g, set(range(18)), 1, 2)
-    check("mixed pivot", 56 in S and 2*len(S) <= 18)
+    for m in (32, 33):
+        n = 3*m+1
+        g = matrix(n, 0)
+        for v in range(m):
+            for w in (m+v, 2*m+v):
+                g[v][w] = g[w][v] = 1
+            g[3*m][m+v] = g[m+v][3*m] = 1
+        S = shrink_once(g, set(range(m)), 1, 2)
+        check("mixed pivot", S is not None and (3*m in S) == (m > 32) and 2*len(S) <= m)
+    # More than 8b^3 cells in the small branch with b=2.
+    g = matrix(71, 0)
+    for v in range(64):
+        for j in range(6):
+            g[7+v][j] = g[j][7+v] = (v >> j) & 1
+    A = set(range(7))
+    check("trial rejection", shrink_once(g, A, 2, 2) is None)
+    check("standalone shrink", shrink_standalone(g, A, 2, 2) == set())
     assert checks["mixed additions"] > 0
     for n in (4, 17, 23, 129, 1025):
-        shift = max(1, (n.bit_length()-1)//4)
+        shift = radix_bits(n, Fraction(1, 4))
         bits = max(1, (n*n).bit_length())
         chunk = 1 << shift
         keys = {(rng.randrange(n*n), rng.randrange(n*n)): j for j in range(80)}
@@ -1393,9 +1620,8 @@ def test_chains():
             check("trie key", keys.get(key) == v and len(digits(key)) <= 32)
 
 
-
 def test_modular():
-    # A common period for 1,2,3,4,6. The inner test mentions x,y,z.
+    # Each period is the least common multiple for that query.
     union = ('not', ('and', ('not', ('edge', 0, 3)), ('not', ('edge', 2, 3))))
     body = ('and', union, ('not', ('eq', 3, 1)))
     inner = ('mod', 4, 1, body)
@@ -1404,19 +1630,29 @@ def test_modular():
     xor = ('and', ('not', ('and', inner, adjacency)),
            ('not', ('and', ('not', inner), ('not', adjacency))))
     common = ('and', ('edge', 0, 2), ('edge', 1, 2))
-    def mixed(E):
-        E.tables(1, 2)
-        E.tables(2, 2)
-        E.tables(3, 1)
+
+    def mixed(g, cuts, marks=None):
         for m in (1, 2, 3, 4, 6):
+            E = Engine(g, cuts, 2, marks, modulus=m)
+            E.tables(1, 2)
+            E.tables(2, 1)
             for r in range(m):
                 E.query(1, 2, ('mod', m, r, common))
+            E.clear()
+        for phi in (('not', ('exists', ('and', inner, ('not', adjacency)))),
+                    ('mod', 6, -5, ('exists', body)),
+                    ('mod', 2, 1, ('mod', 2, 0, ('edge', 2, 3)))):
+            E = Engine(g, cuts, 3, marks, modulus=period(query_moduli(phi)))
+            E.tables(2, 2)
+            E.tables(3, 1)
+            E.query(2, 2, phi)
+            E.clear()
+        E = Engine(g, cuts, 3, marks, modulus=period((4, 3)))
+        E.tables(2, 2)
+        E.tables(3, 1)
         values = [E.query(2, 2, ('mod', 3, r, xor)) for r in range(3)]
         check('residue partition', sum(values) == E.n**2)
-        E.query(2, 2, ('not', ('exists', ('and', inner, ('not', adjacency)))))
-        E.query(2, 2, ('mod', 6, -5, ('exists', body)))
         E.query(2, 2, ('and', ('mod', 2, 0, inner), ('not', ('mod', 3, 1, adjacency))))
-        E.query(2, 2, ('mod', 2, 1, ('mod', 2, 0, ('edge', 2, 3))))
         # Map each concrete tuple to its record and check every intermediate
         # lift, including tuples outside the connected counting tables.
         for t, p in ((1, 3), (2, 2)):
@@ -1434,22 +1670,25 @@ def test_modular():
     # and vary the marked inputs and nontrivial chains on larger examples.
     for n in range(1, 4):
         for mask in range(1 << len(pairs(n))):
-            mixed(Engine(matrix(n, mask), [range(n), [0], []], 3,
-                         tuple(int(v == n-1) for v in range(n))))
+            mixed(matrix(n, mask), [range(n), [0], []], tuple(int(v == n-1) for v in range(n)))
     for n in (4, 6):
         half = [[int(min(i,j) < n//2 <= max(i,j) and min(i,j) <= max(i,j)-n//2)
                  for j in range(n)] for i in range(n)]
         graphs = (half, [[int(i//2 != j//2) for j in range(n)] for i in range(n)],
                   [[int(0 < abs(i-j) <= 2) for j in range(n)] for i in range(n)])
         for g in graphs:
-            mixed(Engine(g, [range(n), [0, n-1], [0], []], 3))
+            mixed(g, [range(n), [0, n-1], [0], []])
     for m, n in ((1, 4), (2, 6), (3, 7), (4, 5), (6, 7)):
         # All vertices have the same unary record just before the final
         # join, while the prefix may already be visible at several anchors.
-        E = Engine(matrix(n, 0), None, 3, modulus=m, group_limit=4)
+        E = Engine(matrix(n, 0), None, 2)
         E.tables(1, 2)
         E.tables(2, 1)
         check("nonempty zero class", E.query(1, 2, ('exists', ('not', ('eq', 0, 2)))) == n*n)
+        E.clear()
+        E = Engine(matrix(n, 0), None, 2, modulus=m)
+        E.tables(1, 2)
+        E.tables(2, 1)
         for r in range(m):
             total = E.query(1, 2, ('mod', m, r, ('not', ('eq', 0, 2))))
             check("missing diagonal", total == (n*n if (n-1) % m == r else 0))
@@ -1457,7 +1696,7 @@ def test_modular():
         E.query(2, 1, ('exists', ('mod', m, 0, ('eq', 2, 1))))
         E.clear()
     # Three free names, a nested binder and their coincidences.
-    E = Engine(matrix(4, 19), [range(4), [1], []], 4, marks=(0, 1, 0, 1))
+    E = Engine(matrix(4, 19), [range(4), [1], []], 4, marks=(0, 1, 0, 1), modulus=period((3, 2)))
     E.tables(2, 3)
     E.tables(3, 2)
     E.tables(4, 1)
@@ -1467,7 +1706,7 @@ def test_modular():
         E.query(2, 3, ('mod', 3, r, ('and', ('mark', 3), ('mod', 2, 0, sub))))
     E.clear()
     # Three binders with non-coprime and coprime moduli on one branch.
-    E = Engine(matrix(3, 5), [range(3), [1], []], 4)
+    E = Engine(matrix(3, 5), [range(3), [1], []], 4, modulus=period((4, 2, 3)))
     E.tables(3, 2)
     E.tables(4, 1)
     for r in range(4):
@@ -1476,6 +1715,91 @@ def test_modular():
     for name in ('multiple blockers', 'preserved slice', 'overlap with shortcut',
                  'positive far zero residue', 'empty far zero residue', 'far product'):
         assert checks[name], name
+
+
+def test_restrictions():
+    # A fixed first endpoint has two or four choices despite equal modular records.
+    bip = [[int((x < 2) != (y < 2)) for y in range(6)] for x in range(6)]
+    collision = Engine(bip, [range(6), [0], []], 1, modulus=2)
+    check("terminal collision", len({collision.unary[collision.s, 1, x] for x in range(6)}) == 1 and
+          {sum(row) for row in bip} == {2, 4})
+    collision.clear()
+    for g, p, t in ((bip, 2, 0), (matrix(4, 19), 3, 1), (matrix(4, 0), 3, 1)):
+        n = len(g)
+        phi = ('edge', 0, 1) if not t else ('mod', 2, 0, ('and', ('edge', 0, p), ('edge', 2, p)))
+        assert t == formula_rank(phi)
+        E = Engine(g, [range(n), [0], []], p+t-1, modulus=period(query_moduli(phi)))
+        E.tables(t, p)
+        V, all_positions = frozenset(E.V), tuple(range(p))
+
+        def accepts(x):
+            if not t:
+                return g[x[0]][x[1]]
+            return sum(g[x[0]][z]*g[x[2]][z] for z in V) % 2 == 0
+
+        # Build sparse one-pin prefix sums at each stage and for every inherited length.
+        index, accepted = {}, {}
+        for pos in all_positions:
+            accepted[pos] = [0]
+            for v in E.V:
+                allowed = tuple({v} if k == pos else V for k in all_positions)
+                by_subset = E.weighted(t, allowed)
+                value = sum(w for r, w in by_subset[E.s, all_positions].items() if E.formula(r, phi))
+                accepted[pos].append(accepted[pos][-1]+value)
+                for (i, S), counts in by_subset.items():
+                    if pos not in S or S != tuple(range(len(S))):
+                        continue
+                    for r, w in counts.items():
+                        vertices, sums = index.setdefault((i, len(S), pos, r), ([], [0]))
+                        vertices.append(v)
+                        sums.append(sums[-1]+w)
+        # Noninterval masks, a forbidden position, repeated pins, and pin-free intervals.
+        E.weighted(t, tuple({z for z in V if (z+k) % 2} for k in all_positions))
+        E.weighted(t, (frozenset(),)+(V,)*(p-1))
+        for pos in all_positions:
+            others = [k for k in all_positions if k != pos]
+            for pins in subsets(others):
+                for lo, hi in ((0, n-1), (1, n-2), (0, 0)):
+                    allowed = tuple({0} if k in pins else set(range(lo, hi+1)) if k == pos else V
+                                    for k in all_positions)
+                    counts = E.weighted(t, allowed, (pos, lo, hi, index))[E.s, all_positions]
+                    total = sum(w for r, w in counts.items() if E.formula(r, phi))
+                    check("restricted answer", total == sum(accepts(x) for x in product(*allowed)))
+                    if not pins:
+                        check("accepting interval", total == accepted[pos][hi+1]-accepted[pos][lo])
+
+        @lru_cache(None)
+        def left_count(prefix, lo, hi):
+            pos = len(prefix)
+            if pos == 0:
+                return accepted[pos][hi+1]-accepted[pos][lo]
+            allowed = tuple({v} for v in prefix)+(set(range(lo, hi+1)),)+(V,)*(p-pos-1)
+            counts = E.weighted(t, allowed, (pos, lo, hi, index))[E.s, all_positions]
+            return sum(w for r, w in counts.items() if E.formula(r, phi))
+
+        def select(rank):
+            if not 1 <= rank <= accepted[0][-1]:
+                return None
+            prefix = ()
+            while len(prefix) < p:
+                lo, hi = 0, n-1
+                while lo < hi:
+                    mid = (lo+hi)//2
+                    left = left_count(prefix, lo, mid)
+                    if rank <= left:
+                        hi = mid
+                    else:
+                        rank -= left
+                        lo = mid+1
+                prefix += (lo,)
+            return prefix
+
+        ordered = [x for x in product(E.V, repeat=p) if accepts(x)]
+        check("rank bounds", select(0) is None and select(len(ordered)+1) is None)
+        for rank, x in enumerate(ordered, 1):
+            check("lexicographic rank", select(rank) == x)
+        left_count.cache_clear()
+        E.clear()
 
 
 def test_constants():
@@ -1541,18 +1865,27 @@ def test_slices():
     # whole-class shortcut admits all candidates, including previously
     # invisible ones. No color name in stage 1 identifies z individually.
     small = [[int(abs(i-j) == 1) for j in range(6)] for i in range(6)]
-    P = Engine(small, None, 1, modulus=2)
-    assert len({P.unary[1,0,z] for z in P.V}) == 1
-    blocked = [{z for z in P.V if P.d[1][x][z] <= 2} for x in (0, 1)]
-    check("path example", sum(map(len,blocked)) == 7 and set(P.V)-set.union(*blocked) == {4,5})
-    key = P.direct(1,1,(0,1))
+    P = Engine(small, None, 2, modulus=2)
+    assert (P.M, P.h, P.cap) == (3, 2, 288)
+    assert len({P.unary[1, 0, z] for z in P.V}) == 1
+    left, right = [{z for z in P.V if P.d[1][x][z] <= 2} for x in (0, 1)]
+    parts = left, right-left, set(P.V)-(left | right)
+    check("path example", (len(left), len(right)) == (3, 4) and
+          parts == ({0, 1, 2}, {3}, {4, 5}) and
+          [(int(bool(C)), len(C) % P.mod) for C in parts] == [(1, 1), (1, 1), (1, 0)])
+    key = P.direct(1, 1, (0, 1))
     assert P.candidates(key)[1]
-    check("path example", P.lift(key) == P.direct(2,1,(0,1)))
+    lifted = P.lift(key)
+    merged = P.direct(2, 0, (0, 1, 3))
+    check("path example", lifted == P.direct(2, 1, (0, 1)) and
+          {z for z in P.V if P.direct(2, 0, (0, 1, z)) == merged} == {3, 4, 5} and
+          all((merged, (), 1) in row for row in P.data[lifted][5]))
     P.clear()
     n = 31
     g = [[int(abs(i-j) == 1) for j in range(n)] for i in range(n)]
     for period in (1, 2, 6):
-        E = Engine(g, "same path", 1, group_limit=5, modulus=period)
+        E = Engine(g, "same path", 4, modulus=period, through=1)
+        check("one anchor only", 2 < E.d[1][0][10] <= 12 < E.d[1][30][10])
         for args in [(0, 0), (0, 30), (0, 2, 30), (0, 1, 7, 10), (14, 14, 14), (1, 10, 29)]:
             for i in (1, 2, 3):
                 r = E.direct(i, 1, args)
@@ -1592,15 +1925,18 @@ def test_sentences():
     for n in range(5):
         for mask in range(1 << len(pairs(n))):
             g = matrix(n, mask)
-            E = Engine(g, None, 2) if n else None
-            for m,k in ((1, 3), (2, 2), (4, 3), (3, 6)):
+            for m, k in ((1, 3), (2, 2), (4, 3), (3, 6)):
+                L = period((m, k))
+                E = Engine(g, None, 2, modulus=L) if n else None
                 for r, b in product(range(m), range(k)):
                     phi = ('mod', m, r, ('mod', k, b, ('edge', 1, 2)))
+                    assert formula_rank(phi) == 2 and L == period(query_moduli(phi))
                     got = r == 0 if not n else E.formula(E.unary[E.s, 2, 0], phi)
                     truth = sum(sum(row) % k == b for row in g) % m == r
                     check("sentence", got == truth)
-            if E:
-                E.clear()
+                if E:
+                    E.clear()
+    assert period(()) == 1 and checks["sentence"] == 2812
 
 
 def test_decorations():
@@ -1703,10 +2039,39 @@ def test_profiles():
     assert checks['inactive split']
 
 
+def formula_rank(phi):
+    subrank = max((formula_rank(x) for x in phi[1:] if isinstance(x, tuple)), default=0)
+    return subrank + int(phi[0] in ('exists', 'mod'))
+
+
+def check_product_size(engine, key, record):
+    # Count the full expansion, even when several children share an identifier.
+    # Each root has two indices, two fields per vertex, a sparse color map,
+    # three fields per ordered pair and one tag and residue per histogram key.
+    @lru_cache(None)
+    def fields(r):
+        _, t, root, _, low, rows = engine.data[r]
+        maps = sum(2 for _, _, ds in root for d in ds if d < INF)
+        size = 2 + 2*len(root) + maps + 3*len(root)**2
+        if t:
+            size += fields(low) + sum(2+fields(child) for row in rows for child, _, _ in row)
+        return size
+
+    M, t, u = engine.M, engine.data[record][1], len(key)
+    assert len(engine.data[record][2])+t <= M
+    D = max(fields(r) for _, r in key)
+    # C_0 = 8 suffices for this field convention in (10).
+    node = 8*(M*M+u*D+1)
+    check("product size", fields(record) <= node*sum((1+u*D)**j for j in range(t+1))
+          <= node*(t+1)*(1+u*D)**t)
+    fields.cache_clear()
+
+
 def main():
-    for suite in (test_structured, test_traces, test_structure, test_packing, test_chains, test_closure, test_groups, test_profiles,
-                  test_constants,
-                  test_transfer, test_modular, test_slices, test_sentences,
+    for suite in (test_structured, test_traces, test_defaults, test_structure, test_packing,
+                  test_tabulation, test_budget, test_chains, test_closure, test_groups,
+                  test_profiles, test_constants,
+                  test_transfer, test_modular, test_restrictions, test_slices, test_sentences,
                   test_decorations, test_hardness):
         suite()
         print("PASS", suite.__name__, flush=True)

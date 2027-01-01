@@ -1,6 +1,6 @@
 {
   "title": "Near-Quadratic FO+MOD Model Checking, Counting, and Constant-Delay Enumeration on Monadically NIP Graphs",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "publication_date": "2026-12-30",
   "upload_type": "publication",
   "publication_type": "preprint",
@@ -9,16 +9,14 @@
   "creators": [
     {
       "name": "Peng, Qian",
-      "orcid": "0009-0009-2486-2485",
-      "affiliations": []
+      "orcid": "0009-0009-2486-2485"
     },
     {
       "name": "Wu, Peiwei",
-      "orcid": "0009-0008-3096-1669",
-      "affiliations": []
+      "orcid": "0009-0008-3096-1669"
     }
   ],
-  "description": "On every monadically NIP graph class, a deterministic algorithm decides fixed FO+MOD sentences, counts ordered answers to fixed queries exactly, and prepares duplicate-free enumeration in O((n+2)^2 polylog(n+2)) time from an adjacency matrix. With constant-time Boolean operations and shifts on logarithmic words, the time is quadratic. Worst-case delay is constant, including the first answer and exhaustion. The algorithm needs no decomposition or class parameters. Modular quantifiers may nest with ordinary quantifiers and retain arbitrarily many free variables. The number of modular types of fixed rank and arity over a finite parameter set is polynomial with degree independent of the unary palette and common period. One-vertex FO+MOD interpretations preserve monadic NIP. To update overlapping neighborhoods after complete joins, we charge each blocked witness to its first close coordinate and detect nonempty remainders of residue zero separately. On hereditary classes, computable excluded orders suffice for computable parameter factors. For each task they are necessary unless that same task admits such bounds on all graphs.",
+  "description": "First released on 2026-12-30 (v1 DOI: 10.5281/zenodo.25807677). On every monadically NIP graph class, a deterministic algorithm decides fixed FO+MOD sentences, counts ordered answers to fixed queries exactly, and prepares duplicate-free enumeration in O((n+2)^2 polylog(n+2)) time from an adjacency matrix. Quadratic time follows by packing rows, either with bitwise operations and shifts on logarithmic words or by tabulating short-word operations using addition, subtraction, comparisons and array access. Worst-case delay is constant, including the first answer and exhaustion. The algorithm needs no decomposition or class parameters. Modular quantifiers may nest with ordinary quantifiers and retain arbitrarily many free variables. The number of modular types of fixed rank and arity over a finite parameter set is polynomial with degree independent of the unary palette and common period. One-vertex FO+MOD interpretations preserve monadic NIP. To update overlapping neighborhoods after complete joins, we charge each blocked witness to its first close coordinate and detect nonempty remainders of residue zero separately. On hereditary classes, computable excluded orders suffice for computable parameter factors. For each task they are necessary unless that same task admits such bounds on all graphs. The January 1, 2027 revision gives a sharp three-step flip rule and derives counts with pinned positions and an interval restriction from weighted component correction.",
   "keywords": [
     "FO+MOD",
     "monadic NIP",
@@ -27,5 +25,24 @@
     "modular quantifiers",
     "exact counting",
     "constant-delay enumeration"
+  ],
+  "contributors": [
+    {
+      "name": "Peng, Qian",
+      "type": "ContactPerson",
+      "orcid": "0009-0009-2486-2485"
+    }
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.5281/zenodo.25807677",
+      "relation": "isNewVersionOf",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "https://github.com/zxcipo753/near-quadratic-fo-mod-counting-enumeration-monadically-nip-graphs",
+      "relation": "isSupplementedBy",
+      "scheme": "url"
+    }
   ]
 }
